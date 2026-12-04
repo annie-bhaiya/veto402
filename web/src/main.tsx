@@ -163,8 +163,8 @@ function ScanPage({config, reference}: {config:Config|null;reference?:string}) {
         <form className="scan-form" onSubmit={requestQuote}>
           <div className="samples"><button type="button" className="quiet" onClick={()=>sample(false)} disabled={!config?.target}>Allowed sample</button>
             <button type="button" className="quiet" onClick={()=>sample(true)} disabled={!config?.deniedTarget}>Unapproved target</button></div>
-          <label>Governed account<textarea autoComplete="off" spellCheck={false} required rows={1} maxLength={42} placeholder="0x…" value={payload.account} onChange={event=>update('account',event.target.value.replace(/\s/g,''))}/></label>
-          <label>Target address<textarea autoComplete="off" spellCheck={false} required rows={1} maxLength={42} placeholder="0x…" value={payload.target} onChange={event=>update('target',event.target.value.replace(/\s/g,''))}/></label>
+          <label>Governed account<textarea autoComplete="off" spellCheck={false} required rows={1} placeholder="0x…" value={payload.account} onChange={event=>update('account',event.target.value.trim())}/></label>
+          <label>Target address<textarea autoComplete="off" spellCheck={false} required rows={1} placeholder="0x…" value={payload.target} onChange={event=>update('target',event.target.value.trim())}/></label>
           <div className="input-pair">
             <label>Calldata<input autoComplete="off" required maxLength={8194} value={payload.calldata} onChange={event=>update('calldata',event.target.value)}/></label>
             <label>Native value <small>wei</small><input inputMode="numeric" autoComplete="off" required pattern="0|[1-9][0-9]*" value={payload.value} onChange={event=>update('value',event.target.value)}/></label>
