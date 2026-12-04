@@ -1,0 +1,65 @@
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
+import { createWalletClient, http, parseEther, type Hex } from 'viem';
+import { baseSepolia } from 'viem/chains';
+
+const url = new URL(process.argv[2] ?? 'http://127.0.0.1:18545');
+if (url.hostname !== '127.0.0.1' && url.hostname !== 'localhost') throw new Error('Use an isolated local Anvil fork');
+async function rpc(method:string, params:unknown[] = []) {
+  const response = await fetch(url,{method:'POST',headers:{'content-type':'application/json'},
+    body:JSON.stringify({jsonrpc:'2.0',id:1,method,params}),signal:AbortSignal.timeout(12000)});
+  const result = await response.json();
+  if (result.error) throw new Error(result.error.message);
+  return result.result;
+}
+const node = await rpc('anvil_nodeInfo');
+assert.equal(node.environment.chainId,84532);
+assert.ok(node.forkConfig?.forkBlockNumber,'A Base Sepolia fork is required');
+const keys = Array.from({length:7},()=>generatePrivateKey());
+const [owner,broadcaster,agent,submitter,recovery,recipient,denied] = keys.map(key=>privateKeyToAccount(key));
+for (const account of [owner,broadcaster,agent,submitter]) {
+  await rpc('anvil_setBalance',[account.address,'0x56bc75e2d63100000']);
+}
+const dir = mkdtempSync(join(tmpdir(),'veto402-fork-'));
+try {
+  const env = {
+    ...process.env, BASE_SEPOLIA_RPC_URL:url.href, STATE_PATH:join(dir,'veto.sqlite'),
+    EVM_OWNER_KEY:keys[0], EVM_BROADCASTER_KEY:keys[1], TREASURY_AGENT:agent.address,
+    TREASURY_SUBMITTER:submitter.address, TREASURY_REVIEWER:owner.address,
+    TREASURY_RECOVERY:recovery.address, TREASURY_RECIPIENT:recipient.address, TREASURY_DENIED_TARGET:denied.address,
+    TREASURY_CAP_WEI:'10000', TREASURY_REVIEW_ABOVE_WEI:'1000', TREASURY_ACCOUNT:'', TREASURY_TARGET:'',
+  };
+  function run(file:string,args:string[]=[],extra:Record<string,string>={}) {
+    const proc = spawnSync(process.execPath,['dist/scripts/'+file+'.js',...args],{
+      env:{...env,...extra},encoding:'utf8',timeout:125000,
+    });
+    const output = (proc.stdout ?? '').replaceAll('https://sepolia.basescan.org/tx/','local-fork:');
+    if (output) console.log(output.trim());
+    if (proc.status !== 0) throw new Error((proc.stderr ?? '').replaceAll('https://sepolia.basescan.org/tx/','local-fork:') || proc.error?.message || 'Command failed');
+    return output;
+  }
+  console.log('Isolated local fork at Base Sepolia block',node.forkConfig.forkBlockNumber);
+  const deployment = run('deploy');
+  const treasury = deployment.match(/TREASURY_ACCOUNT=(0x[0-9a-f]{40})/)?.[1] as Hex;
+  const target = deployment.match(/TREASURY_TARGET=(0x[0-9a-f]{40})/)?.[1] as Hex;
+  assert.ok(treasury && target);
+  env.TREASURY_ACCOUNT = treasury;
+  env.TREASURY_TARGET = target;
+  const wallet = createWalletClient({chain:baseSepolia,transport:http(url.href),account:owner});
+  await wallet.sendTransaction({to:treasury,value:parseEther('0.01')});
+  const agentKeys = {EVM_AGENT_KEY:keys[2], EVM_SUBMITTER_KEY:keys[3]};
+  run('treasury',['allowed-demo','123'],agentKeys);
+  run('treasury',['rejected-demo','123'],agentKeys);
+  run('treasury',['over-cap-demo','10001'],agentKeys);
+  const review = run('treasury',['review-demo','1111'],agentKeys);
+  const reviewId = review.match(/"reviewId": "(\d+)"/)?.[1];
+  assert.ok(reviewId);
+  await rpc('evm_increaseTime',[86401]);
+  await rpc('evm_mine');
+  run('treasury',['approve',reviewId]);
+  assert.equal(BigInt(await rpc('eth_getBalance',[recipient.address,'latest'])),1234n);
+} finally {rmSync(dir,{recursive:true,force:true});}

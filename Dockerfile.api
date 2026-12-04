@@ -1,0 +1,31 @@
+FROM node:24.18.0-bookworm-slim AS build
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci
+COPY tsconfig.json ./
+COPY api api
+COPY scripts scripts
+COPY tests tests
+COPY contracts contracts
+RUN npm run build:api
+
+FROM node:24.18.0-bookworm-slim AS runtime
+WORKDIR /app
+ENV NODE_ENV=production PORT=8080 STATE_PATH=/data/veto.sqlite
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev && mkdir /data && chown node:node /data
+COPY --from=build /app/dist dist
+USER node
+EXPOSE 8080
+CMD ["node","dist/api/main.js"]
+
+FROM node:24.18.0-bookworm-slim AS tools
+WORKDIR /app
+ENV NODE_ENV=production STATE_PATH=/data/veto.sqlite
+RUN mkdir /data && chown node:node /data
+COPY --from=build /app/package.json ./package.json
+COPY --from=build /app/node_modules node_modules
+COPY --from=build /app/dist dist
+COPY --from=build /app/contracts contracts
+USER node
+ENTRYPOINT ["node"]

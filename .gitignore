@@ -1,0 +1,12 @@
+node_modules/
+dist/
+web/dist/
+.env
+.env.*
+!.env.example
+secrets/
+data/
+*.sqlite*
+*.pem
+*.key
+.impeccable/review/

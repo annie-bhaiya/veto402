@@ -1,0 +1,8 @@
+{
+  "compilerOptions": {
+    "target": "ES2024", "module": "NodeNext", "strict": true,
+    "esModuleInterop": true, "skipLibCheck": true, "outDir": "dist",
+    "rootDir": ".", "resolveJsonModule": true, "types": ["node"]
+  },
+  "include": ["api/**/*.ts", "scripts/**/*.ts", "tests/**/*.ts"]
+}
