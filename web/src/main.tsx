@@ -96,7 +96,9 @@ function RecordDetails({scan}: {scan:RecordData}) {
 function ScanPage({config, reference}: {config:Config|null;reference?:string}) {
   const [payload,setPayload] = useState<Payload>({chainId:84532,account:'',target:'',calldata:'0x',value:'1'});
   const [key,setKey] = useState('');
-  const [quote,setQuote] = useState<{amount:string;payTo:string}|null>(null);
+  const [responseQuote,setQuote] = useState<{amount:string;payTo:string;payload:string}|null>(null);
+  const encodedPayload = JSON.stringify(payload);
+  const quote = responseQuote?.payload === encodedPayload ? responseQuote : null;
   const [scan,setScan] = useState<RecordData|null>(null);
   const [error,setError] = useState('');
   const [busy,setBusy] = useState(false);
@@ -137,18 +139,18 @@ function ScanPage({config, reference}: {config:Config|null;reference?:string}) {
       if (![payload.account,payload.target].every(value=>/^0x[0-9a-f]{40}$/i.test(value))) throw new Error('Enter a full EVM address for the treasury and target.');
       const id = crypto.randomUUID().replaceAll('-','') + crypto.randomUUID().replaceAll('-','');
       const response = await fetch('/api/scan',{method:'POST',headers:{'content-type':'application/json',
-        accept:'application/json','idempotency-key':id},body:JSON.stringify(payload)});
+        accept:'application/json','idempotency-key':id},body:encodedPayload});
       if (response.status !== 402) {await responseJson(response);throw new Error('The broker did not return a quote');}
       const encoded = response.headers.get('payment-required');
       if (!encoded) throw new Error('The x402 payment header is missing');
       const option = JSON.parse(atob(encoded)).accepts?.find((entry:{network:string;asset:string}) =>
         entry.network === 'hedera:testnet' && entry.asset === '0.0.0');
       if (!option || !/^\d+$/.test(option.amount) || !/^\d+\.\d+\.\d+$/.test(option.payTo)) throw new Error('The broker returned an unsupported quote');
-      setKey(id);setQuote({amount:option.amount,payTo:option.payTo});
+      setKey(id);setQuote({amount:option.amount,payTo:option.payTo,payload:encodedPayload});
     } catch (problem) {setError((problem as Error).message);}
     finally {setBusy(false);}
   }
-  const encoded = quote ? btoa(JSON.stringify(payload)).replaceAll('+','-').replaceAll('/','_').replaceAll('=','') : '';
+  const encoded = quote ? btoa(quote.payload).replaceAll('+','-').replaceAll('/','_').replaceAll('=','') : '';
   const command = quote && ['npm run payer --',window.location.origin + '/api',encoded,key,quote.payTo,quote.amount].join(' ');
   if (reference) return <>
     <div className="page-title"><div><h1>Scan result</h1><p><code>{reference}</code></p></div><a className="button quiet" href="/scan">New scan</a></div>
