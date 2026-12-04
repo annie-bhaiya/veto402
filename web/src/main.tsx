@@ -148,7 +148,7 @@ function ScanPage({config, reference}: {config:Config|null;reference?:string}) {
     } catch (problem) {setError((problem as Error).message);}
     finally {setBusy(false);}
   }
-  const encoded = btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(payload)))).replaceAll('+','-').replaceAll('/','_').replaceAll('=','');
+  const encoded = quote ? btoa(JSON.stringify(payload)).replaceAll('+','-').replaceAll('/','_').replaceAll('=','') : '';
   const command = quote && ['npm run payer --',window.location.origin + '/api',encoded,key,quote.payTo,quote.amount].join(' ');
   if (reference) return <>
     <div className="page-title"><div><h1>Scan result</h1><p><code>{reference}</code></p></div><a className="button quiet" href="/scan">New scan</a></div>
