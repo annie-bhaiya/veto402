@@ -1,11 +1,15 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { createWalletClient, http, parseEther, type Hex } from 'viem';
 import { baseSepolia } from 'viem/chains';
+import { signClearance } from '../api/clearance.js';
+import { relaySelector, transactionDigest, type Payload, type Result } from '../api/model.js';
+import { ScanStore } from '../api/store.js';
 
 const url = new URL(process.argv[2] ?? 'http://127.0.0.1:18545');
 if (url.hostname !== '127.0.0.1' && url.hostname !== 'localhost') throw new Error('Use an isolated local Anvil fork');
@@ -62,4 +66,23 @@ try {
   await rpc('evm_mine');
   run('treasury',['approve',reviewId]);
   assert.equal(BigInt(await rpc('eth_getBalance',[recipient.address,'latest'])),1234n);
+
+  // A local fixture exercises the normal authenticated worker after testing the
+  // chain policy directly. This path generates no Hedera settlement evidence.
+  const key = randomBytes(32).toString('hex');
+  const payload: Payload = {chainId:84532,account:treasury,target,calldata:relaySelector,value:'7'};
+  const db = new ScanStore(env.STATE_PATH);
+  try {
+    const scan = db.reserve(randomBytes(24).toString('base64url'),transactionDigest(payload),payload,'local-fork-fixture')!;
+    const result: Result = {id:scan.id,digest:scan.digest,scannedAt:new Date().toISOString(),
+      expiresAt:new Date(Date.now()+120000).toISOString(),verdict:'cleared',simulation:'passed',
+      reasons:['Local fixture for the restricted worker'],action:'Capped native ETH payout'};
+    result.clearance = signClearance(key,result);
+    db.change(scan.id,row=>({...row,result,audit:{id:'local-fork-fixture'}}));
+    const worker = {...agentKeys,CLEARANCE_KEY:key};
+    run('treasury',['execute',scan.id],worker);
+    run('treasury',['execute',scan.id],worker);
+    assert.equal(db.get(scan.id)?.execution,'executed');
+    assert.equal(BigInt(await rpc('eth_getBalance',[recipient.address,'latest'])),1241n);
+  } finally {db.close();}
 } finally {rmSync(dir,{recursive:true,force:true});}

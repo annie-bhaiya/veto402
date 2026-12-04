@@ -98,10 +98,10 @@ docker compose start api
 | Container and dashboard | API and web healthy, refreshable deep links, a Hedera x402 402 through Nginx, and a SQLite scan fixture readable after restart. Desktop and mobile browser checks exercised the quote and sample controls. |
 | Hedera facilitator and provider | Blocky402 advertised v2 exact payments on `hedera:testnet`. The independent OnchainRouter endpoint returned a live unpaid HBAR quote. Tests exercised signed x402 payloads with a local facilitator double. |
 | Public Bloxchain catalog | All six catalog contracts returned deployed bytecode on Base Sepolia. [Factory](https://sepolia.basescan.org/address/0xd0B7fb73518a6F02A06213c909EcB9F410C48Da8) · [BasicAccount implementation](https://sepolia.basescan.org/address/0xcD82b509a099B69e612eBC8c20bBe9f900b17402) |
-| Governed treasury execution | Local Base Sepolia fork deployed from the official factory and exercised configuration, successful payout, mined allowlist revert, inner cap failure, and delayed review. The 123 wei direct payout and 1,111 wei reviewed payout reached the recipient. |
+| Governed treasury execution | Local Base Sepolia fork deployed from the official factory and exercised configuration, successful payout, mined allowlist revert, inner cap failure, and delayed review. The recipient received 123 wei from the direct payout, 1,111 wei after review, and exactly 7 wei from a clearance worker run repeated with the same scan. |
 | Public paid run and treasury receipts | Pending a funded Hedera broker, funded Base Sepolia signing wallets, an independent payer, and a publicly hosted broker URL. No external revenue, provider expense, HCS record, project-specific BaseScan receipt, or net demo margin has been measured. |
 
-To reproduce the local fork checks, run the following with Docker and Node. The script creates throwaway keys, asserts it is connected to a loopback Anvil fork, funds only the fork, and advances its clock for direct review.
+To reproduce the local fork checks, run the following with Docker and Node. The script creates throwaway keys, asserts it is connected to a loopback Anvil fork, funds only the fork, and advances its clock for direct review. The final worker check injects a local clearance fixture to exercise authenticated submission and retries without testnet HBAR.
 
 ```sh
 docker run --rm -p 127.0.0.1:18545:8545 --entrypoint anvil ghcr.io/foundry-rs/foundry:v1.5.1 --host 0.0.0.0 --chain-id 84532 --fork-url https://sepolia.base.org --accounts 0 --silent
