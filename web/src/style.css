@@ -14,6 +14,8 @@
   --night-line: #525c72;
   --warm: #754611;
   --error: #982938;
+  --passed-surface: #e2f2d7;
+  --blocked-surface: #f8e2e4;
   --mono: "Cascadia Code", "SFMono-Regular", Consolas, monospace;
   font: 16px "Instrument Sans", system-ui, sans-serif;
   color: var(--ink);
@@ -85,13 +87,15 @@ input::placeholder, textarea::placeholder { color: #626876; }
 .amount { font-variant-numeric: tabular-nums; font-size: 3.6rem; font-weight: 700; line-height: 1.05; letter-spacing: -.035em; margin: 1.65rem 0 .65rem; overflow-wrap: anywhere; }
 .amount span { font-size: 1rem; letter-spacing: 0; }
 .status { display: inline-flex; align-items: center; gap: .38rem; width: fit-content; max-width: 100%; color: #40475d; background: #ebecf1; padding: .28rem .58rem; border-radius: 1rem; font-size: .79rem; font-weight: 700; }
-.status.cleared,.status.executed { color: #285627; background: #e2f2d7; }
+.status.cleared,.status.executed { color: #285627; background: var(--passed-surface); }
 .status.review,.status.payment-required,.status.awaiting-review { color: var(--warm); background: #f7e6ce; }
-.status.blocked,.status.reverted,.status.cancelled { color: var(--error); background: #f8e2e4; }
+.status.blocked,.status.reverted,.status.cancelled { color: var(--error); background: var(--blocked-surface); }
 .quote .status { color: var(--night-ink); background: #3a445d; }
 .quote .status.payment-required { color: var(--ink); background: var(--accent); }
 .notice { padding: .75rem .83rem; border: 1px solid var(--line); border-radius: .55rem; background: var(--inset); font-size: .9rem; margin: 1rem 0 0; }
 .notice.error { color: var(--error); border-color: #d398a0; background: #faebed; }
+.settings-state { display: flex; align-items: baseline; gap: .55rem; flex-wrap: wrap; margin-bottom: 1rem; }
+.settings-state .notice { margin-top: 0; }
 .quote .notice { background: #353e55; border-color: var(--night-line); }
 .quote .notice.error { color: #ffccd3; }
 .quote-command { margin-top: 1.1rem; }
@@ -100,8 +104,13 @@ input::placeholder, textarea::placeholder { color: #626876; }
 .quote .quiet:hover:not(:disabled) { background: #3a445d; }
 .quote-explainer { margin: 1.25rem 0 0; padding-top: .8rem; border-top: 1px solid var(--night-line); }
 .inline-fee { display: none; }
-.track form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .45rem; }
-.track button { min-width: 44px; }
+.track form { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: .45rem; }
+.track form > label,.track .form-error { grid-column: 1/-1; }
+.track button { min-width: 44px; white-space: nowrap; }
+.form-field { display: grid; gap: .37rem; min-width: 0; }
+.form-error { color: var(--error); margin: 0; font-size: .9rem; }
+[aria-invalid="true"] { border-color: var(--error); }
+.retry-check { margin-top: .7rem; }
 .facts { margin: 1rem 0 0; display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 0 .85rem; }
 .facts > div { border-top: 1px solid var(--line); padding: .68rem 0; min-width: 0; }
 .facts dt { color: var(--muted); font-size: .85rem; }
@@ -126,11 +135,12 @@ input::placeholder, textarea::placeholder { color: #626876; }
 .next-steps li > span { width: 1.55rem; height: 1.55rem; display: grid; place-items: center; border-radius: 50%; background: #dce4f5; font-size: .79rem; font-weight: 700; }
 .next-steps p { margin: .17rem 0 0; }
 .technical { padding: .7rem 0 0; border-top: 1px solid var(--line); }
-.technical > summary { cursor: pointer; font-weight: 700; width: fit-content; }
-.technical > label { margin-top: .8rem; }
+.technical > summary { cursor: pointer; font-weight: 700; width: fit-content; min-height: 44px; padding-block: .55rem; }
+.technical > .form-field { margin-top: .35rem; }
 .timeline details:first-of-type { margin-top: 1.1rem; }
 .timeline details { border-top: 1px solid var(--line); padding: .9rem .1rem; }
-.timeline > details > summary { cursor: pointer; display: grid; gap: .55rem; grid-template-columns: minmax(0,1.3fr) minmax(0,.7fr) auto auto; align-items: center; }
+.timeline > details > summary { cursor: pointer; display: grid; gap: .55rem; grid-template-columns: minmax(0,1.3fr) minmax(0,.7fr) auto auto auto; align-items: center; min-height: 44px; }
+.timeline > details[open] > summary > svg { transform: rotate(180deg); }
 .timeline summary small { display: block; margin-top: .25rem; }
 .timeline summary strong { color: var(--accent-ink); text-decoration: underline; text-underline-offset: .25em; }
 .timeline summary span:nth-child(2) { color: var(--muted); }
@@ -139,6 +149,7 @@ input::placeholder, textarea::placeholder { color: #626876; }
 footer { display: flex; justify-content: space-between; gap: 1rem; color: var(--muted); font-size: .8rem; margin-top: auto; padding-top: 2.6rem; }
 .skip,.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .skip:focus { width: auto; height: auto; overflow: visible; clip-path: none; padding: .8rem; background: var(--surface); z-index: 2; }
+main:focus { outline: none; }
 @media(max-width:850px) {
   h1 { font-size: 2.8rem; }
   .scan-grid { grid-template-columns: minmax(0,1fr); }
@@ -154,13 +165,18 @@ footer { display: flex; justify-content: space-between; gap: 1rem; color: var(--
   .network-mode { justify-self: end; }
   .page-title { flex-wrap: wrap; gap: .75rem; margin-bottom: 1.35rem; }
   .side-flow { grid-template-columns: 1fr; }
-  .timeline > details > summary { grid-template-columns: minmax(0,1fr) minmax(0,1fr); }
+  .timeline > details > summary { grid-template-columns: minmax(0,1fr) minmax(0,1fr) auto; }
+  .timeline > details > summary > svg { grid-column: 3; grid-row: 1 / span 2; }
   .panel-head { flex-wrap: wrap; }
+  input, textarea { font-size: 1rem; }
+  .payment-route textarea { min-height: 62px; }
 }
 @media(max-width:440px) {
   nav { gap: .15rem; }
-  nav a { min-height: 42px; padding-inline: .36rem; font-size: .82rem; }
+  nav a { min-height: 44px; padding-inline: .36rem; font-size: .82rem; }
   nav a svg { display: none; }
+  .track form { grid-template-columns: minmax(0,1fr); }
+  .track button { justify-self: start; }
 }
 @media(max-width:350px) {
   h1 { font-size: 2.05rem; }

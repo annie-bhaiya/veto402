@@ -39,11 +39,14 @@ function OnChainDemo({recording}: {recording:DemoConfig['recording']}) {
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
   const heading=useRef<HTMLHeadingElement>(null);
+  const visited=useRef(false);
   const kind=step===1?'allowed':'rejected';
   const proof=proofs[kind];
   const explorer='https://sepolia.basescan.org';
   const labels=['Show the treasury','Allowed action','Rejected action'];
-  useEffect(()=>{if(step)heading.current?.focus();},[step]);
+  useEffect(()=>{if(visited.current)heading.current?.focus();visited.current=true;},[step]);
+
+  function goTo(next:number) {setError('');setStep(next);}
 
   async function verify() {
     if (!recording) return;
@@ -73,7 +76,7 @@ function OnChainDemo({recording}: {recording:DemoConfig['recording']}) {
           </dl>
           <div className="links"><a href={`${explorer}/tx/${recording.mint}`} target="_blank" rel="noreferrer">Open treasury creation</a>
             <a href={`${explorer}/tx/${recording.guard}`} target="_blank" rel="noreferrer">Open allowlist setup</a></div>
-          <button className="primary" onClick={()=>setStep(1)}>Show the allowed action <Arrow/></button>
+          <button className="primary" onClick={()=>goTo(1)}>Show the allowed action <Arrow/></button>
         </>:<>
           <p>{kind==='allowed'?'The agent signs a payment to the approved payout contract. The separate submitter sends it on-chain. The contract forwards the ETH to the supplier.':
             'The agent and submitter use the same treasury and amount, with the destination changed to an address outside the approved list.'}</p>
@@ -91,8 +94,9 @@ function OnChainDemo({recording}: {recording:DemoConfig['recording']}) {
               'The transaction reverted and 0 wei was transferred. Replaying the recorded call confirms the TargetNotWhitelisted error.'}</span>
             <span>Block {Number(proof.block).toLocaleString('en-US')}</span>
           </div>}
-          {kind==='allowed'&&proof&&<button className="quiet" onClick={()=>{setError('');setStep(2);}}>Show the rejected action <Arrow/></button>}
-          {kind==='rejected'&&proof&&<button className="quiet" onClick={()=>{setError('');setStep(0);}}>Back to the treasury</button>}
+          {kind==='allowed'&&proof&&<button className="quiet" disabled={busy} onClick={()=>goTo(2)}>Show the rejected action <Arrow/></button>}
+          <div className="workflow-back"><button className="quiet" disabled={busy} onClick={()=>goTo(step-1)}>
+            {kind==='allowed'?'Back to the treasury':'Back to the allowed action'}</button></div>
         </>}
       </section>
       <aside className="workflow-ledger" aria-label="Receipt results">
@@ -159,6 +163,8 @@ function Walkthrough({config}: {config:DemoConfig|null}) {
   const [step,setStep]=useState(0);
   const [review,setReview]=useState<'pending'|'ready'>('pending');
   const titleRef=useRef<HTMLHeadingElement>(null);
+  const reviewButton=useRef<HTMLButtonElement>(null);
+  const visited=useRef(false);
   const bill=scenarios[scenario];
   const blocked=scenario==='substituted';
   const receivedFee=step>=2;
@@ -168,8 +174,10 @@ function Walkthrough({config}: {config:DemoConfig|null}) {
     blocked?'Should this address receive the money?':'Can the bill be paid?','What happened to the money?'];
 
   useEffect(()=>{
-    if (step>0) titleRef.current?.focus();
+    if (visited.current) titleRef.current?.focus();
+    visited.current=true;
   },[step]);
+  useEffect(()=>{if(review==='ready') reviewButton.current?.focus();},[review]);
 
   function select(next:Scenario) {
     setScenario(next);
@@ -178,7 +186,6 @@ function Walkthrough({config}: {config:DemoConfig|null}) {
 
   function restart() {
     setStep(0);setReview('pending');
-    requestAnimationFrame(()=>titleRef.current?.focus());
   }
 
   return <div className="vendor-demo">
@@ -237,7 +244,7 @@ function Walkthrough({config}: {config:DemoConfig|null}) {
               'The supplier is approved and the bill fits the automatic payment limit. The payment agent signs and a separate authorized account sends it.'}</p>
           </div>
           {scenario==='review'&&review==='pending'?<button className="primary" onClick={()=>setReview('ready')}>Skip the 24-hour wait in this example <Arrow/></button>:
-            <button className="primary" onClick={()=>setStep(4)}>{blocked?'Block the payment':scenario==='review'?'Approve as the account owner':'Send the example supplier payment'} <Arrow/></button>}
+            <button className="primary" ref={reviewButton} onClick={()=>setStep(4)}>{blocked?'Block the payment':scenario==='review'?'Approve as the account owner':'Send the example supplier payment'} <Arrow/></button>}
           {scenario==='review'&&review==='ready'&&<p role="status">The waiting period has ended. The owner can approve now.</p>}
           <TestnetRules config={config} scenario={scenario}/>
         </>}
@@ -256,7 +263,10 @@ function Walkthrough({config}: {config:DemoConfig|null}) {
           </details>
           <button className="primary" onClick={restart}>Try another bill <Arrow/></button>
         </>}
-        {step>0&&step<4&&<button className="workflow-restart" onClick={restart}>Start over</button>}
+        {step>0&&step<4&&<div className="workflow-back">
+          <button className="quiet" onClick={()=>setStep(step-1)}>Previous step</button>
+          {step>1&&<button className="workflow-restart" onClick={restart}>Start over</button>}
+        </div>}
       </section>
 
       <aside className="workflow-ledger" aria-labelledby="workflow-ledger-title">

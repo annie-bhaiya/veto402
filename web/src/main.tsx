@@ -32,6 +32,7 @@ function Icon({kind, size=18}: {kind:string; size?:number}) {
     treasury:<><path d="m3 9 9-6 9 6H3Zm1 11h16M7 10v7m5-7v7m5-7v7"/></>,
     demo:<><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m10 8 6 4-6 4Z"/></>,
     arrow:<path d="M5 12h14m-6-6 6 6-6 6"/>,
+    chevron:<path d="m6 9 6 6 6-6"/>,
     link:<path d="M7 17 17 7M8 7h9v9"/>,
     copy:<><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 4H6a2 2 0 0 0-2 2v10"/></>,
     shield:<><path d="M12 22c4-2 8-5 8-10V5l-8-3-8 3v7c0 5 4 8 8 10Z"/><path d="m9 12 2 2 4-4"/></>,
@@ -59,14 +60,30 @@ const showWait = (value:string) => {
 const describe = (data:string, selector?:string) =>
   selector && data.toLowerCase() === selector ? 'Send ETH within the payment limit' :
     data.toLowerCase().startsWith('0x095ea7b3') ? 'Give another account permission to spend tokens' : data === '0x' ? 'Send ETH directly' : 'Unrecognized payment instruction';
+class RequestError extends Error {
+  constructor(message:string,readonly status:number) {super(message);}
+}
 const responseJson = async <T,>(response:Response):Promise<T> => {
-  const body = await response.json();
-  if (!response.ok) throw new Error(body.error ?? 'Request failed (' + response.status + ')');
+  const body = await response.json().catch(()=>null);
+  if (!response.ok || !body) throw new RequestError(body?.error ?? 'The service did not respond as expected. Try again.',response.status);
   return body;
 };
-const get = <T,>(path:string, token?:string) => fetch('/api' + path, {
+const get = <T,>(path:string, token?:string, signal?:AbortSignal) => fetch('/api' + path, {
   headers:token ? {Authorization:'Bearer ' + token} : undefined,
+  signal:signal ? AbortSignal.any([signal,AbortSignal.timeout(12000)]) : AbortSignal.timeout(12000),
 }).then(responseJson<T>);
+const scanReference = /^[a-zA-Z0-9_-]{32}$/;
+type PaymentField = keyof Omit<Payload,'chainId'>;
+const validAmount = (value:string) => /^(0|[1-9][0-9]{0,77})$/.test(value) && BigInt(value)<2n**256n;
+function referenceFromInput(input:string) {
+  const value=input.trim();
+  if (scanReference.test(value)) return value;
+  try {
+    const url=new URL(value,location.origin);
+    if (!['https:','http:'].includes(url.protocol)) return null;
+    return url.pathname.match(/^\/scan\/([a-zA-Z0-9_-]{32})\/?$/)?.[1]??null;
+  } catch {return null;}
+}
 const labels:Record<string,string> = {
   broker:'veto402 receiving account', incoming:'Check fee receipt', outgoing:'Data purchase receipt', audit:'Public audit entry',
   auditTransaction:'Audit submission receipt', economics:'Fee and cost record', execution:'Base transaction receipt', review:'Owner decision receipt',
@@ -85,6 +102,9 @@ function Pill({children}: {children:string}) {
 }
 function Notice({children, error=false}: {children:ReactNode;error?:boolean}) {
   return <p className={error ? 'notice error' : 'notice'} role={error ? 'alert' : 'status'}>{children}</p>;
+}
+function FieldError({id,message}: {id:string;message?:string}) {
+  return message?<small id={id} className="form-error" role="alert">{message}</small>:null;
 }
 function PageTitle({title,description,children}: {title:string;description:string;children?:ReactNode}) {
   return <header className="page-title"><div><h1>{title}</h1><p>{description}</p></div>{children}</header>;
@@ -132,11 +152,14 @@ function ScanPage({config, reference}: {config:Config|null;reference?:string}) {
     ? config.recipient : null;
   const [scan,setScan] = useState<RecordData|null>(null);
   const [error,setError] = useState('');
+  const [fieldErrors,setFieldErrors] = useState<Partial<Record<PaymentField,string>>>({});
   const [busy,setBusy] = useState(false);
   const [copied,setCopied] = useState(false);
   const [copyError,setCopyError] = useState('');
   const quotePanel = useRef<HTMLElement>(null);
   const [lookup,setLookup] = useState('');
+  const [lookupError,setLookupError] = useState('');
+  const [trackingRetry,setTrackingRetry] = useState(0);
   const scenario = demoScenario(new URLSearchParams(location.search).get('scenario'));
   useEffect(() => {
     if (config) setPayload({chainId:84532,account:config.account ?? '',
@@ -145,40 +168,78 @@ function ScanPage({config, reference}: {config:Config|null;reference?:string}) {
   },[config,scenario]);
   useEffect(() => {
     if (!reference) return;
-    let active = true;
-    const refresh = () => get<RecordData>('/scans/' + encodeURIComponent(reference))
-      .then(data => {if (active) {setScan(data);setError('');}})
-      .catch(problem => {if (active) setError(problem.message);});
+    if (!scanReference.test(reference)) {setLookupError('This check link has an invalid reference.');return;}
+    const controller=new AbortController();
+    let timer:number|undefined;
+    const refresh=async()=>{
+      try {
+        const data=await get<RecordData>('/scans/'+reference,undefined,controller.signal);
+        if (controller.signal.aborted) return;
+        setScan(data);setLookupError('');
+      } catch (problem) {
+        if (controller.signal.aborted) return;
+        if (problem instanceof RequestError && problem.status===404) {
+          setLookupError('No check matched this reference. Check the link or copy the reference again.');return;
+        }
+        setLookupError('Could not refresh the check. You can retry now.');
+      }
+      timer=window.setTimeout(refresh,6500);
+    };
     void refresh();
-    const timer = window.setInterval(refresh,6500);
-    return () => {active=false;clearInterval(timer);};
-  },[reference]);
+    return () => {controller.abort();clearTimeout(timer);};
+  },[reference,trackingRetry]);
   useEffect(()=>{
-    if (quote && window.matchMedia('(max-width: 870px)').matches) quotePanel.current?.focus();
+    if (quote) quotePanel.current?.focus();
   },[quote]);
-  function update(field:keyof Omit<Payload,'chainId'>,value:string) {
+  function update(field:PaymentField,value:string) {
     setPayload(original => ({...original,[field]:value})); setQuote(null); setCopied(false); setError('');
+    setFieldErrors(current=>({...current,[field]:undefined}));
   }
   function sample(denied:boolean) {
     if (!config) return;
     setPayload({chainId:84532,account:config.account ?? '',target:(denied ? config.deniedTarget : config.target) ?? '',
       calldata:config.selector,value:config.sampleValue});
-    setQuote(null);setCopied(false);setError('');
+    setQuote(null);setCopied(false);setError('');setFieldErrors({});
   }
   async function requestQuote(event:FormEvent) {
     event.preventDefault();
+    const fields:Partial<Record<PaymentField,string>>={};
+    for (const field of ['account','target'] as const) {
+      if (!/^0x[0-9a-f]{40}$/i.test(payload[field])) fields[field]='Enter 0x followed by 40 hexadecimal characters.';
+    }
+    if (!validAmount(payload.value)) fields.value='Enter a whole, non-negative amount in wei within the supported range.';
+    if (!/^0x(?:[0-9a-f]{2}){0,4096}$/i.test(payload.calldata)) fields.calldata='Enter an even number of hexadecimal digits after 0x.';
+    setFieldErrors(fields);
+    const first=Object.keys(fields)[0];
+    if (first) {
+      const field=document.getElementById('payment-'+first);
+      const section=field?.closest('details');
+      if(section) section.open=true;
+      field?.focus();return;
+    }
     setBusy(true);setError('');setQuote(null);setCopied(false);setCopyError('');
     try {
-      if (![payload.account,payload.target].every(value=>/^0x[0-9a-f]{40}$/i.test(value))) throw new Error('Enter both addresses in full. Each begins with 0x and has 40 characters after it.');
       setQuote({...await quotePayout(payload),payload:encodedPayload});
     } catch (problem) {setError((problem as Error).message);}
     finally {setBusy(false);}
+  }
+  function validation(field:PaymentField,description?:string) {
+    const errorId=fieldErrors[field]?'payment-'+field+'-error':undefined;
+    return {id:'payment-'+field,'aria-invalid':!!errorId,'aria-describedby':[description,errorId].filter(Boolean).join(' ')||undefined};
+  }
+  function openCheck(event:FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const id=referenceFromInput(lookup);
+    if (!id) {setLookupError('Paste a 32-character check reference or a link to a check.');document.getElementById('scan-reference')?.focus();return;}
+    location.assign('/scan/'+id);
   }
   const command = quote?.command;
   if (reference) return <>
     <PageTitle title="Payment check result" description="See what the check found and whether the supplier’s payment was sent."><a className="quiet" href="/scan">Check another payment</a></PageTitle>
     <section className="panel record"><h2>Payment progress</h2>
-      {error ? <Notice error>{error}</Notice> : scan ? <RecordDetails scan={scan}/> : <Notice>Looking up the payment check…</Notice>}
+      {scan&&<RecordDetails scan={scan}/>}
+      {lookupError ? <><Notice error>{lookupError}</Notice>{scanReference.test(reference)&&<button className="quiet retry-check" onClick={()=>{setLookupError('');setTrackingRetry(value=>value+1);}}>Try again</button>}</> :
+        !scan&&<Notice>Looking up the payment check…</Notice>}
       <p className="digest"><small>Check reference</small><code>{reference}</code></p></section>
   </>;
   return <>
@@ -188,19 +249,27 @@ function ScanPage({config, reference}: {config:Config|null;reference?:string}) {
     <div className="scan-grid">
       <section className="panel payment-panel"><div className="panel-head"><div><h2>Proposed payment</h2><p>Use a sample or enter the details of the payment you want to check.</p></div><span className="chain-chip"><i/> Base Sepolia</span></div>
         {fee&&<p className="inline-fee">{quote?'Quoted check fee':'Estimated check fee'} <strong>{number(fee)} HBAR</strong></p>}
-        <form className="scan-form" onSubmit={requestQuote}>
+        <form className="scan-form" noValidate onSubmit={requestQuote}>
           <div className="samples" aria-label="Payment examples"><button type="button" className="quiet" onClick={()=>sample(false)} disabled={!config?.target}>Approved address example</button>
             <button type="button" className="quiet" onClick={()=>sample(true)} disabled={!config?.deniedTarget}>Unfamiliar address example</button></div>
           <div className="payment-route">
-            <label><span>From <small>Team’s payment account</small></span><textarea autoComplete="off" spellCheck={false} required rows={1} placeholder="0x…" value={payload.account} onChange={event=>update('account',event.target.value.trim())}/></label>
+            <div className="form-field"><label htmlFor="payment-account"><span>From <small>Team’s payment account</small></span></label>
+              <textarea {...validation('account')} autoComplete="off" spellCheck={false} required rows={1} placeholder="0x…" value={payload.account} onChange={event=>update('account',event.target.value.trim())}/>
+              <FieldError id="payment-account-error" message={fieldErrors.account}/></div>
             <span className="route-arrow"><Icon kind="arrow" size={17}/></span>
-            <label><span>To <small>{supplier?'Payment contract that forwards the money':'Requested destination address'}</small></span><textarea autoComplete="off" spellCheck={false} required rows={1} placeholder="0x…" value={payload.target} onChange={event=>update('target',event.target.value.trim())}/></label>
+            <div className="form-field"><label htmlFor="payment-target"><span>To <small>{supplier?'Payment contract that forwards the money':'Requested destination address'}</small></span></label>
+              <textarea {...validation('target')} autoComplete="off" spellCheck={false} required rows={1} placeholder="0x…" value={payload.target} onChange={event=>update('target',event.target.value.trim())}/>
+              <FieldError id="payment-target-error" message={fieldErrors.target}/></div>
             {supplier&&<div className="route-recipient"><small>Supplier receiving account</small><code>{supplier}</code></div>}
           </div>
-          <label>Payment amount in wei <small>Wei is the smallest unit of ETH. The examples use tiny test amounts.</small><input inputMode="numeric" autoComplete="off" required pattern="0|[1-9][0-9]*" value={payload.value} onChange={event=>update('value',event.target.value)}/>
-            {/^(0|[1-9][0-9]{0,77})$/.test(payload.value)&&<small>Equivalent to {number(payload.value,18)} ETH</small>}</label>
-          <details className="technical" onInvalid={event=>{event.currentTarget.open=true;}}><summary>Technical payment settings</summary>
-            <label>Payment instruction (calldata)<input autoComplete="off" required maxLength={8194} value={payload.calldata} onChange={event=>update('calldata',event.target.value)}/></label>
+          <div className="form-field"><label htmlFor="payment-value">Payment amount in wei</label>
+            <small id="payment-value-help">Wei is the smallest unit of ETH.</small>
+            <input {...validation('value','payment-value-help')} inputMode="numeric" autoComplete="off" required value={payload.value} onChange={event=>update('value',event.target.value)}/>
+            {validAmount(payload.value)&&<small>Equivalent to {number(payload.value,18)} ETH</small>}
+            <FieldError id="payment-value-error" message={fieldErrors.value}/></div>
+          <details className="technical"><summary>Technical payment settings</summary>
+            <div className="form-field"><label htmlFor="payment-calldata">Payment instruction (calldata)</label><input {...validation('calldata')} autoComplete="off" required maxLength={8194} value={payload.calldata} onChange={event=>update('calldata',event.target.value)}/>
+              <FieldError id="payment-calldata-error" message={fieldErrors.calldata}/></div>
             <dl className="facts"><div><dt>Instruction means</dt><dd>{describe(payload.calldata,config?.selector)}</dd></div>
               <div><dt>Authorized payment agent</dt><dd><code>{config?.agent ?? 'Payment agent unavailable'}</code></dd></div></dl>
           </details>
@@ -211,21 +280,23 @@ function ScanPage({config, reference}: {config:Config|null;reference?:string}) {
       <aside className="side-flow">
         <section className="panel quote" ref={quotePanel} tabIndex={-1} aria-labelledby="scan-payment-title"><div className="panel-head"><div><h2 id="scan-payment-title">Fee for the check</h2><p>Paid to veto402 on Hedera Testnet</p></div><Icon kind="shield" size={25}/></div>
           <p className="amount">{fee ? number(fee) : '—'} <span>HBAR</span></p>
-          <Pill>{quote ? 'payment required' : 'configured fee'}</Pill>
+          <Pill>{quote && config?.acceptsPayments ? 'payment required' : quote?'Quote only':'configured fee'}</Pill>
           <div className="sr-only" role="status">{copied ? 'Payment command copied.' : quote ? 'Fee quote ready.' : ''}</div>
           {config && !config.acceptsPayments && <Notice>The check service can estimate a fee, but cannot accept payment yet.</Notice>}
-          {quote && command && <div className="quote-command">
+          {quote && command && config?.acceptsPayments && <div className="quote-command">
             <p>Run this command in a terminal with your Hedera Testnet account. It pays the fee and returns a reference for tracking the check.</p><code>{command}</code>
             <button className="quiet" type="button" onClick={async()=>{setCopyError('');try{await navigator.clipboard.writeText(command);setCopied(true);}catch{setCopyError('Select and copy the command directly from this panel.');}}}><Icon kind="copy"/>{copied ? 'Copied' : 'Copy payment command'}</button>
             {copyError && <Notice error>{copyError}</Notice>}
           </div>}
           {!quote&&<p className="quote-explainer">Getting a quote is free. The check fee and the supplier’s ETH payment are separate.</p>}
         </section>
-        <section className="panel track"><h2>Track a check</h2><p>After paying the fee, use the reference from your terminal to see the result.</p>
-          <form onSubmit={event=>{event.preventDefault();location.href='/scan/'+encodeURIComponent(lookup.trim());}}>
-            <label className="sr-only" htmlFor="scan-reference">Check reference</label>
-            <input id="scan-reference" autoComplete="off" required pattern="[a-zA-Z0-9_\\-]{32}" placeholder="32-character reference" value={lookup} onChange={event=>setLookup(event.target.value)}/>
-            <button className="quiet" aria-label="Open check result"><Icon kind="arrow"/></button>
+        <section className="panel track"><h2>Track a check</h2><p>After paying the fee, use the reference from your terminal or a link to the check.</p>
+          <form noValidate onSubmit={openCheck}>
+            <label htmlFor="scan-reference">Check reference or link</label>
+            <input id="scan-reference" autoComplete="off" spellCheck={false} required aria-invalid={!!lookupError}
+              aria-describedby={lookupError?'scan-reference-error':undefined} value={lookup} onChange={event=>{setLookup(event.target.value);setLookupError('');}}/>
+            <button className="quiet">Find check <Icon kind="arrow" size={16}/></button>
+            {lookupError&&<p id="scan-reference-error" className="form-error" role="alert">{lookupError}</p>}
           </form>
         </section>
       </aside>
@@ -237,6 +308,7 @@ function OperatorPage({view,selector}: {view:'activity'|'treasury';selector?:str
   const [input,setInput] = useState('');
   const [activity,setActivity] = useState<RecordData[]>([]);
   const [policy,setPolicy] = useState<Policy|null>(null);
+  const [loaded,setLoaded] = useState(false);
   const [loading,setLoading] = useState(false);
   const [error,setError] = useState('');
   const [walletAddress,setWalletAddress] = useState('');
@@ -245,17 +317,35 @@ function OperatorPage({view,selector}: {view:'activity'|'treasury';selector?:str
   const [walletError,setWalletError] = useState('');
   const [signing,setSigning] = useState(false);
   const [now,setNow] = useState(Date.now);
+  const requestRef = useRef<AbortController|null>(null);
+  const accessField = useRef<HTMLInputElement>(null);
+  const accessRejected = !token && !!error;
   const ownerConnected=!!policy && walletAddress===policy.owner.toLowerCase() && walletChain==='0x14a34';
   const refresh = useCallback(async () => {
     if (!token) return;
+    requestRef.current?.abort();
+    const request=new AbortController();
+    requestRef.current=request;
     setLoading(true);setError('');
     try {
-      if (view === 'activity') setActivity(await get<RecordData[]>('/operator/activity',token));
-      else setPolicy((await get<{policy:Policy|null}>('/operator/treasury',token)).policy);
-    } catch (problem) {setError((problem as Error).message);}
-    finally {setLoading(false);}
+      if (view === 'activity') {
+        const activity=await get<RecordData[]>('/operator/activity',token,request.signal);
+        if (!request.signal.aborted) setActivity(activity);
+      } else {
+        const data=await get<{policy:Policy|null}>('/operator/treasury',token,request.signal);
+        if (!request.signal.aborted) setPolicy(data.policy);
+      }
+      if (!request.signal.aborted) setLoaded(true);
+    } catch (problem) {
+      if (request.signal.aborted) return;
+      if (problem instanceof RequestError && problem.status===401) {
+        sessionStorage.removeItem('veto.operator');setToken('');setLoaded(false);setActivity([]);setPolicy(null);
+        setError('This access code was not accepted. Enter a valid code to try again.');
+      } else setError(problem instanceof RequestError ? problem.message : 'Could not connect. Use Refresh to try again.');
+    } finally {if (!request.signal.aborted) setLoading(false);}
   },[token,view]);
-  useEffect(()=>{void refresh();},[refresh]);
+  useEffect(()=>{void refresh();return()=>requestRef.current?.abort();},[refresh]);
+  useEffect(()=>{if(accessRejected) accessField.current?.focus();},[accessRejected]);
   useEffect(()=>{
     if (!policy?.pending.length) return;
     setNow(Date.now());
@@ -297,10 +387,13 @@ function OperatorPage({view,selector}: {view:'activity'|'treasury';selector?:str
     <PageTitle title={view === 'activity' ? 'Payment activity' : 'Treasury'} description={view === 'activity' ?
       'Follow paid checks from the customer’s fee to the supplier’s payment.' : 'See the rules on the team’s payment account and review payments waiting for the owner.'}>
       {token && <div className="actions"><button className="quiet" onClick={refresh} disabled={loading}>Refresh</button>
-        <button className="quiet" onClick={()=>{sessionStorage.removeItem('veto.operator');setToken('');setError('');setActivity([]);setPolicy(null);setWalletAddress('');setWalletChain('');setTx('');setWalletError('');}}><Icon kind="lock"/> Lock this view</button></div>}</PageTitle>
+        <button className="quiet" onClick={()=>{requestRef.current?.abort();sessionStorage.removeItem('veto.operator');setToken('');setLoaded(false);setLoading(false);setError('');setActivity([]);setPolicy(null);setWalletAddress('');setWalletChain('');setTx('');setWalletError('');}}><Icon kind="lock"/> Lock this view</button></div>}</PageTitle>
     {!token && <div className="scan-grid"><section className="panel gate"><div className="panel-head"><div><h2>Unlock {view === 'activity' ? 'payment activity' : 'the treasury'}</h2><p>Use the access code issued by the person who runs this service.</p></div><Icon kind="lock" size={24}/></div>
-      <form onSubmit={event=>{event.preventDefault();const value=input.trim();setInput('');sessionStorage.setItem('veto.operator',value);setToken(value);}}>
-        <label>Operator access code<input type="password" required autoComplete="off" value={input} onChange={event=>setInput(event.target.value)}/></label>
+      <form onSubmit={event=>{event.preventDefault();const value=input.trim();if(!value)return;setInput('');setError('');sessionStorage.setItem('veto.operator',value);setToken(value);}}>
+        <div className="form-field"><label htmlFor="operator-code">Operator access code</label>
+          <input id="operator-code" ref={accessField} type="password" required autoComplete="off" value={input} aria-invalid={accessRejected}
+            aria-describedby={accessRejected?'operator-error':undefined} onChange={event=>{setInput(event.target.value);setError('');}}/>
+          <FieldError id="operator-error" message={accessRejected?error:undefined}/></div>
         <button className="primary">Unlock {view}<Icon kind="arrow"/></button>
       </form></section><aside className="panel context-panel"><h2>{view==='activity'?'What you can track':'Who can approve payments?'}</h2>
       {view==='activity'?<NextSteps items={[
@@ -308,17 +401,17 @@ function OperatorPage({view,selector}: {view:'activity'|'treasury';selector?:str
         ['The payout','See whether the supplier was actually paid.'],
       ]}/>:<><p>The access code opens this view. Only the account owner’s wallet can approve or reject a request.</p><p>Larger payments must wait until the review period ends before the owner can approve them.</p></>}
       <a href="/demo">See an example <Icon kind="arrow" size={16}/></a></aside></div>}
-    {token && error && <Notice error>{error==='Operator token required' ? 'This access code was not accepted. Lock this view to try another code.' : error}</Notice>}
+    {token && error && <Notice error>{error}</Notice>}
     {token && loading && <Notice>{view==='activity'?'Looking up payment checks…':'Reading the payment rules on Base Sepolia…'}</Notice>}
-    {token && !error && !loading && view === 'activity' && <section className="panel timeline">
+    {token && loaded && view === 'activity' && <section className="panel timeline" aria-busy={loading}>
       <div className="panel-head"><div><h2>Recent checks</h2><p>{activity.length} {activity.length === 1 ? 'check' : 'checks'}</p></div><Icon kind="activity" size={24}/></div>
       {activity.length === 0 ? <div className="empty"><h3>No paid checks yet</h3><p>When a customer pays for a check, it appears here while Hedera confirms the fee.</p><a href="/scan">Check a payment <Icon kind="arrow" size={16}/></a></div> :
         activity.map(scan=><details key={scan.id}>
           <summary><span><strong>{describe(scan.payload.calldata,selector)}</strong><small>{showDate(scan.createdAt)}</small></span>
-            <span>{scan.incoming ? number(scan.incoming.amount)+' HBAR fee' : 'Waiting for check fee'}</span><Pill>{scan.verdict ?? 'pending'}</Pill><Pill>{scan.execution}</Pill></summary>
+            <span>{scan.incoming ? number(scan.incoming.amount)+' HBAR fee' : 'Waiting for check fee'}</span><Pill>{scan.verdict ?? 'pending'}</Pill><Pill>{scan.execution}</Pill><Icon kind="chevron" size={16}/></summary>
           <RecordDetails scan={scan}/><a href={'/scan/'+scan.id}>Open the full result</a></details>)}
     </section>}
-    {token && !error && !loading && view === 'treasury' && (policy ?
+    {token && loaded && view === 'treasury' && (policy ?
       <div className="scan-grid treasury-grid"><section className="panel">
         <div className="panel-head"><div><h2>Payments to review</h2><p>The owner can approve a request after its waiting period ends.</p></div><Icon kind="clock" size={24}/></div>
         <button className="quiet" onClick={connect}>Connect the owner’s wallet</button>
@@ -336,8 +429,8 @@ function OperatorPage({view,selector}: {view:'activity'|'treasury';selector?:str
             <p>Requested contract <code>{item.target}</code></p>}
           <p>{now/1000<Number(item.releaseAt)?`Can be approved after ${showDate(new Date(Number(item.releaseAt)*1000).toISOString())}.`:'Waiting period complete.'}</p>
           {available && ownerConnected ? <div className="actions">
-            <button className="primary" disabled={signing || !policy.canApprove || now/1000<Number(item.releaseAt)} onClick={()=>review(item.id,true)}>Approve payment</button>
-            <button className="quiet" disabled={signing || !policy.canReject} onClick={()=>review(item.id,false)}>Reject request</button>
+            <button className="primary" disabled={loading || !!error || signing || !policy.canApprove || now/1000<Number(item.releaseAt)} onClick={()=>review(item.id,true)}>Approve payment</button>
+            <button className="quiet" disabled={loading || !!error || signing || !policy.canReject} onClick={()=>review(item.id,false)}>Reject request</button>
           </div> : <p className="notice">{available?'Connect the account owner’s wallet on Base Sepolia to review this request.':
             'The treasury rules do not currently allow a decision on this request.'}</p>}
         </article>;})}</section><aside className="panel context-panel">
@@ -360,9 +453,16 @@ function App() {
   const route = location.pathname.split('/');
   const current = route[1] === 'activity' || route[1] === 'treasury' || route[1] === 'demo' ? route[1] : 'scan';
   const [config,setConfig] = useState<Config|null>(null);
-  const [error,setError] = useState('');
+  const [settingsFailed,setSettingsFailed] = useState(false);
+  const [settingsRetry,setSettingsRetry] = useState(0);
+  const demoView=new URLSearchParams(location.search).get('view');
+  const needsSettings=(current==='scan'&&!route[2])||(current==='demo'&&(demoView==='judge'||demoView==='on-chain'));
   const navigation = {scan:'Check payment',activity:'Activity',treasury:'Treasury',demo:'Walkthrough'};
-  useEffect(()=>{get<Config>('/config').then(setConfig).catch(error=>setError(error.message));},[]);
+  useEffect(()=>{
+    const request=new AbortController();
+    get<Config>('/config',undefined,request.signal).then(setConfig).catch(()=>{if(!request.signal.aborted)setSettingsFailed(true);});
+    return()=>request.abort();
+  },[settingsRetry]);
   useEffect(()=>{document.title=`${navigation[current]} · veto402`;},[current]);
   return <div className="shell">
     <a className="skip" href="#main">Skip to main content</a>
@@ -373,8 +473,12 @@ function App() {
       </nav>
       <span className="network-mode"><i/> Test networks</span>
     </div></header>
-    <main id="main">
-      {error && current==='scan' && <Notice error>The check service could not load its settings. Reload to try again.</Notice>}
+    <main id="main" tabIndex={-1}>
+      {needsSettings&&!config&&<div className="settings-state">
+        {settingsFailed?<><Notice error>Could not load the service settings.</Notice>
+          <button className="quiet" onClick={()=>{setSettingsFailed(false);setSettingsRetry(value=>value+1);}}>Retry settings</button></>:
+          <Notice>Loading test network settings…</Notice>}
+      </div>}
       {current === 'demo' ? <DemoPage config={config}/>
         : current === 'scan' ? <ScanPage config={config} reference={route[2]}/> : <OperatorPage view={current} selector={config?.selector}/>}
       <footer><span>veto402</span><span>Hedera Testnet · Base Sepolia</span></footer>

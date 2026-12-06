@@ -49,8 +49,11 @@ export function JudgeView({config}: {config:DemoConfig|null}) {
 
   async function checkBoth() {
     if (!recording) return;
-    setBusy(true);setResults({});
-    await Promise.all(outcomes.map(async ({kind})=>{
+    const remaining=outcomes.filter(({kind})=>{const result=results[kind];return !result||'error' in result;});
+    const checks=remaining.length?remaining:outcomes;
+    setBusy(true);
+    setResults(current=>Object.fromEntries(Object.entries(current).filter(([kind])=>!checks.some(check=>check.kind===kind))));
+    await Promise.all(checks.map(async ({kind})=>{
       let result:Verification;
       try {result={proof:await verifyPayout(kind,recording[kind])};}
       catch(problem) {result={error:problem instanceof Error ? problem.message : 'The receipt could not be checked.'};}
@@ -67,7 +70,7 @@ export function JudgeView({config}: {config:DemoConfig|null}) {
         <p>Both requests use the same Base Sepolia treasury, agent, submitter and 123 wei amount. Only the payout destination changes.</p></div>
         <span className="chain-chip"><i/> Base Sepolia</span></div>
       <div className="recording-actions">
-        <button className="primary" disabled={busy||!recording} onClick={()=>void checkBoth()}>{busy?'Verifying receipts…':'Verify both on-chain receipts'}</button>
+        <button className="primary" disabled={busy||!recording} onClick={()=>void checkBoth()}>{busy?'Verifying receipts…':complete===1?'Retry missing receipt':complete===2?'Verify receipts again':'Verify both on-chain receipts'}</button>
         <a className="quiet" href="/demo?view=on-chain">Open the recording walkthrough</a>
       </div>
       <p className="judge-status" role="status">{busy?`${complete} of 2 receipts verified.`:complete===2?'Both outcomes verified on Base Sepolia.':
@@ -83,7 +86,7 @@ export function JudgeView({config}: {config:DemoConfig|null}) {
               <p>{kind==='allowed'?'The account completed the request and the payout contract emitted Paid.':'The transaction reverted. Historical replay confirms TargetNotWhitelisted.'}</p>
               <small>Verified at block {BigInt(proof.block).toLocaleString('en-US')}</small></>:<p>{expected}</p>}
             {error&&<p className="notice error" role="alert">{error}</p>}
-            {recording&&<p><Explorer href={proof?.link??`${baseSource}/tx/${recording[kind]}`}>Open BaseScan receipt</Explorer></p>}
+            {recording&&<p><Explorer href={proof?.link??`${baseSource}/tx/${recording[kind]}`}>{kind==='allowed'?'Open approved receipt in BaseScan':'Open rejected receipt in BaseScan'}</Explorer></p>}
           </section>;
         })}
       </div>
@@ -102,13 +105,15 @@ export function JudgeView({config}: {config:DemoConfig|null}) {
     </section>
     <div className="workflow-layout judge-lower">
       <CommerceCheck config={config}/>
-      <aside className="workflow-ledger" aria-labelledby="judge-rules-title">
+      <aside className="workflow-ledger judge-decisions" aria-labelledby="judge-rules-title">
         <h2 id="judge-rules-title">Who decides?</h2>
-        <ol className="next-steps">
-          <li><span>1</span><div><strong>veto402 checks the request</strong><p>It needs a confirmed data purchase and a passing simulation to issue a signed clearance.</p></div></li>
-          <li><span>2</span><div><strong>The agent signs and the submitter sends</strong><p>The CLI checks the clearance. The treasury enforces the payout destination and the signers’ permissions.</p></div></li>
-          <li><span>3</span><div><strong>The owner reviews larger payments</strong><p>The agent queues the request. The owner can approve it after the waiting period.</p></div></li>
-        </ol>
+        <dl className="judge-roles">
+          <div><dt>veto402</dt><dd><strong>Checks the request</strong><span>Issues a clearance after the data purchase is confirmed and the payment simulation passes.</span></dd></div>
+          <div><dt>Payment agent</dt><dd><strong>Signs or queues</strong><span>Signs routine payments and queues larger requests for the owner.</span></dd></div>
+          <div><dt>Submitter</dt><dd><strong>Sends the signed payment</strong><span>Broadcasts the agent’s signed routine payment to the treasury.</span></dd></div>
+          <div><dt>Treasury owner</dt><dd><strong>Reviews larger payments</strong><span>Can approve after the waiting period.</span></dd></div>
+        </dl>
+        <p className="judge-rule-note">The treasury enforces signer permissions and approved destinations on-chain.</p>
       </aside>
     </div>
   </div>;

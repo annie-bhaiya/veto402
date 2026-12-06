@@ -35,7 +35,7 @@
 .workflow-result strong { display: block; font-size: 1.4rem; }
 .workflow-result span { display: block; margin-top: .2rem; }
 .workflow-details { margin-top: .9rem; padding-top: .68rem; border-top: 1px solid var(--line); font-size: .91rem; }
-.workflow-details summary { cursor: pointer; font-weight: 700; width: fit-content; }
+.workflow-details summary { cursor: pointer; font-weight: 700; width: fit-content; min-height: 44px; padding-block: .5rem; }
 .workflow-details ul { padding-inline-start: 1.2rem; }
 .workflow-checks { list-style: none; padding: 0 !important; margin: .85rem 0; }
 .workflow-checks li { border-top: 1px solid var(--line); padding: .55rem 0; }
@@ -43,7 +43,8 @@
 .workflow-checks li p { margin: .22rem 0 0; }
 .workflow-checks li[data-status="passed"] small { color: #285627; }
 .workflow-checks li[data-status="blocked"] small { color: var(--error); }
-.workflow-restart { display: block; background: transparent; border: 0; padding: .8rem 0 0; color: var(--accent-ink); text-decoration: underline; text-underline-offset: .18em; }
+.workflow-back { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem; margin-top: .85rem; }
+.workflow-restart { background: transparent; border: 0; min-height: 44px; padding-inline: .45rem; color: var(--accent-ink); text-decoration: underline; text-underline-offset: .18em; }
 .workflow-ledger { background: var(--night); color: var(--night-ink); }
 .workflow-ledger :focus-visible { outline-color: var(--accent); }
 .workflow-ledger h3 { display: flex; justify-content: space-between; gap: .5rem; margin: 1.2rem 0 .5rem; }
@@ -65,18 +66,25 @@
 .recording-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .55rem; margin-top: 1rem; }
 .recording-actions .primary { margin: 0; }
 .workflow-ledger .recording-note { color: var(--night-muted); }
-.workflow-result[data-proof="rejected"] { background: #f8e2e4; }
+.workflow-result[data-proof="rejected"] { background: var(--blocked-surface); }
 .judge-status { margin: .8rem 0; }
 .judge-results { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .7rem; }
 .judge-results section { padding: .8rem .95rem; border-radius: .55rem; background: var(--inset); min-width: 0; }
-.judge-results [data-proof="allowed"] { background: #e2f2d7; }
-.judge-results [data-proof="rejected"] { background: #f8e2e4; }
+.judge-results [data-proof="allowed"] { background: var(--passed-surface); }
+.judge-results [data-proof="rejected"] { background: var(--blocked-surface); }
 .judge-results section > p:last-child { margin-bottom: 0; }
 .judge-lower { margin-top: 1rem; }
 .judge-links { margin-top: .9rem; }
-.judge-lower .next-steps li { border: 0; }
-.judge-lower .next-steps li > span { color: var(--ink); background: var(--accent); }
-.judge-lower .next-steps p { color: var(--night-muted); }
+.judge-decisions { container: judge-decisions / inline-size; }
+.judge-roles { margin: .85rem 0 0; }
+.judge-roles > div { display: grid; grid-template-columns: minmax(0, 6.8rem) minmax(0, 1fr); gap: .75rem; border-top: 1px solid var(--night-line); padding-block: .7rem; }
+.judge-roles dt { color: var(--accent); font-weight: 700; }
+.judge-roles dd { display: grid; gap: .2rem; margin: 0; }
+.judge-roles dd span,.judge-rule-note { color: var(--night-muted); }
+.judge-rule-note { margin: 0; border-top: 1px solid var(--night-line); padding-top: .7rem; }
+@container judge-decisions (max-width: 300px) {
+  .judge-roles > div { grid-template-columns: 1fr; gap: .25rem; }
+}
 @media(max-width:560px) { .judge-results { grid-template-columns: 1fr; } }
 @media(max-width:800px) {
   .workflow-layout { grid-template-columns: 1fr; }
