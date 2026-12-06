@@ -1,3 +1,5 @@
+import { resolve } from 'node:path';
+import express from 'express';
 import { settings } from './config.js';
 import { buildApp } from './app.js';
 import { ScanStore } from './store.js';
@@ -6,7 +8,27 @@ import { reconcileExecution } from './execution.js';
 const config = settings();
 const store = new ScanStore(config.state);
 const {app, broker} = buildApp(config, store);
-const server = app.listen(config.port, '0.0.0.0', () => console.log('veto402 API on port', config.port));
+const webRoot = process.env.WEB_ROOT;
+const host = webRoot ? serveDashboard(webRoot) : app;
+const server = host.listen(config.port, '0.0.0.0', () => console.log('veto402 listening on port', config.port));
+
+function serveDashboard(directory: string) {
+  const root = resolve(directory);
+  const dashboard = express();
+  dashboard.disable('x-powered-by');
+  dashboard.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'no-referrer');
+    res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'");
+    next();
+  });
+  dashboard.use('/api', app, (_req, res) => res.status(404).json({error:'API route not found'}));
+  dashboard.use(express.static(root));
+  dashboard.get(['/', '/scan', '/scan/:reference', '/activity', '/treasury', '/demo'], (_req, res) => {
+    res.sendFile('index.html', {root});
+  });
+  return dashboard;
+}
 let busy = false;
 let stopping = false;
 let cycle: Promise<void> | undefined;

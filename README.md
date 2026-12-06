@@ -1,5 +1,7 @@
 # veto402
 
+**[Open the live demo](https://veto402-agenticmarkets.azurewebsites.net/demo?view=judge)** to compare the approved and blocked Base Sepolia payments. No wallet is needed.
+
 veto402 helps teams give software agents permission to pay suppliers within limits. An agent can buy a check for a proposed payment in HBAR on Hedera Testnet. The supplier is paid separately in ETH from a governed account on Base Sepolia.
 
 For example, a team can let its operations agent handle routine hosting bills. A bill with an unapproved destination is blocked on-chain. A larger bill can be held for the treasury owner to approve after a waiting period.
