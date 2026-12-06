@@ -7,10 +7,11 @@ import { z } from 'zod';
 import { createBroker, paymentConfigured, view } from './broker.js';
 import { matches } from './clearance.js';
 import type { Settings } from './config.js';
+import { demoDeployment } from './demo-deployment.js';
 import { paymentCandidate } from './hedera.js';
 import { asset, network, payloadSchema, relaySelector, transactionDigest, type Payload } from './model.js';
 import { ScanStore } from './store.js';
-import { particlePreflight, rejectedPayoutReceipt, treasuryPolicy } from './treasury.js';
+import { demoPayoutProof, particlePreflight, treasuryPolicy } from './treasury.js';
 
 const idPattern = /^[a-zA-Z0-9_-]{32}$/;
 const requestKey = z.string().regex(/^[a-zA-Z0-9_-]{32,96}$/);
@@ -76,6 +77,7 @@ export function buildApp(config: Settings, store: ScanStore) {
     cap:config.cap ?? null, reviewAbove:config.reviewAbove ?? null,
     submitter:config.submitter ?? null, reviewer:config.owner ?? null, recipient:config.recipient ?? null,
     provider:config.providerPayTo ?? null, topic:config.topic ?? null,
+    recording:demoDeployment,
   }));
   app.post('/demo/preflight', async (req,res) => {
     const parsed = payloadSchema.safeParse(req.body);
@@ -85,19 +87,25 @@ export function buildApp(config: Settings, store: ScanStore) {
     }
     res.json(await particlePreflight(config,parsed.data));
   });
-  app.post('/demo/rejection', async (req,res) => {
-    const hash = z.string().regex(/^0x[a-fA-F0-9]{64}$/).safeParse(req.body?.hash);
-    const parsed = payloadSchema.safeParse(req.body?.payload);
-    if (!hash.success || !parsed.success || parsed.data.account !== config.treasury || parsed.data.target !== config.deniedTarget) {
-      res.status(400).json({error:'Enter a Base Sepolia transaction hash for the configured substituted target.'});
+  app.post('/demo/proof', async (req,res) => {
+    const parsed = z.strictObject({kind:z.enum(['allowed','rejected']),hash:z.string().regex(/^0x[a-fA-F0-9]{64}$/)}).safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({error:'Choose a demo action and enter its full Base Sepolia transaction hash.'});
       return;
     }
-    const receipt = await rejectedPayoutReceipt(config,parsed.data,hash.data.toLowerCase() as `0x${string}`);
-    if (!receipt) {
-      res.status(404).json({error:'No matching mined revert was found for this treasury and payout.'});
+    const {kind,hash} = parsed.data;
+    if (hash.toLowerCase() !== demoDeployment[kind]) {
+      res.status(404).json({error:'This hash does not match the published recording action.'});
       return;
     }
-    res.json(receipt);
+    const {account,target,deniedTarget,agent,submitter,recipient} = demoDeployment;
+    const proof = await demoPayoutProof({...config,rpc:config.rpc ?? 'https://sepolia.base.org',treasury:account,
+      target,deniedTarget,agent,submitter,recipient},kind,demoDeployment[kind]);
+    if (!proof) {
+      res.status(404).json({error:'This hash did not verify the expected outcome for the configured treasury. Confirm the transaction is mined on Base Sepolia and matches this action.'});
+      return;
+    }
+    res.json(proof);
   });
 
   app.post('/scan', (req,res,next) => {

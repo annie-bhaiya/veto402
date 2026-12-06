@@ -1,14 +1,8 @@
 import { ENGINE_BLOX_EVENTS_ABI, readInnerOutcomes, TxStatus, txIdFromReceipt } from '@bloxchain/sdk';
 import { parseEventLogs, type TransactionReceipt } from 'viem';
 import type { Settings } from './config.js';
-import type { Payload } from './model.js';
 import type { Scan, ScanStore } from './store.js';
-import { accountAbi, assertChain, chainClient, relayAbi } from './treasury.js';
-
-export function payoutEvent(receipt: TransactionReceipt, payload: Payload) {
-  return parseEventLogs({abi:relayAbi, logs:receipt.logs.filter(log => log.address.toLowerCase() === payload.target),eventName:'Paid'})
-    .find(log => log.args.amount === BigInt(payload.value));
-}
+import { accountAbi, assertChain, chainClient, payoutEvent } from './treasury.js';
 export function recordExecutionReceipt(store: ScanStore, scan: Scan, receipt: TransactionReceipt) {
   if (receipt.transactionHash !== scan.executionHash || receipt.to?.toLowerCase() !== scan.payload.account) return null;
   const account = scan.payload.account;

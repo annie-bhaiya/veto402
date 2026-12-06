@@ -4,6 +4,12 @@ veto402 sells a Base Sepolia transaction scan for native HBAR on Hedera Testnet.
 
 A separate CLI submits cleared actions through an official Bloxchain BasicAccount. RuntimeRBAC restricts signing and submission to separate wallets. GuardController allows one payout selector and target. The immutable payout contract caps ETH in wei per call and forwards it to one fixed recipient. The worker authenticates the clearance off-chain. The account enforces its own roles, allowlist, and cap. The review threshold routes requests to a direct approval flow with an on-chain timelock.
 
+## Architecture
+
+1. **Hedera Testnet:** The customer pays veto402 in HBAR for the check. The broker buys market data, reads the Base Sepolia rules, and writes the check and fee evidence to Hedera Consensus Service.
+2. **Base Sepolia:** The agent signs the payout request. The submitter sends it to the Bloxchain BasicAccount, where RuntimeRBAC checks the roles and GuardController checks the destination. The approved payout contract forwards the ETH to the supplier. A request above the configured threshold waits for the owner instead.
+3. **Dashboard:** Scan and Activity explain the check and its settlement. The on-chain recording view checks the Base Sepolia receipts directly. Those two proof transactions exercise the treasury without a paid Hedera scan.
+
 ## Start locally
 
 Use Node 24 LTS and npm, or Docker Compose.
@@ -34,6 +40,24 @@ For hosting, place the web service behind your TLS reverse proxy and map a publi
 Open [Demo](http://localhost:8088/demo) and choose a hosting bill. The browser walkthrough uses example funds. Follow the payment to veto402, the data purchase and network costs, the timestamped audit record, the broker’s margin, and the separate supplier payout. The three bills demonstrate routine payment, delayed owner approval, and a blocked payment to an unfamiliar address. The large bill lets you advance the example clock through the waiting period.
 
 At **Decide to pay**, expand **Try a live rules check on Base Sepolia** to query the deployed ParticleCS contracts. The check uses that account’s own amounts and rules. It reads and simulates the payout without signing or sending a transaction. The real paid scan and worker commands are covered below.
+
+### Record the qualification video
+
+Use [On-chain receipts](http://localhost:8088/demo?view=on-chain) to record a roughly three-minute video. The recording view uses a dedicated Base Sepolia treasury and rechecks two already-mined transactions. It does not spend funds or need a wallet. Use the separate walkthrough for the illustrative Hedera fee and the broker’s share.
+
+| Time | Show on screen |
+| --- | --- |
+| 0:00–0:30 | Show the governed treasury, the official Bloxchain factory, and the treasury creation link. Explain that the agent signs and a separate submitter broadcasts. |
+| 0:30–1:20 | In **Allowed action**, verify the receipt and open it in BaseScan. Show the successful inner action and the relay’s `Paid` event for 123 wei. |
+| 1:20–2:20 | In **Rejected action**, verify the receipt and open it in BaseScan. The signed request used the same treasury and amount but changed the destination. Show the mined revert, `TargetNotWhitelisted`, and zero payout. |
+| 2:20–3:00 | Show the two outcomes together. Explain how the Hedera check fee is separate from the Base Sepolia payout, and point to the repo and builder feedback. |
+
+The build pins `@bloxchain/contracts` 2.0.0 and `@bloxchain/sdk` 2.0.2, verified as the latest versions on the public npm registry on 6 December 2026. The account was cloned from the official Base Sepolia factory. [Official address catalog](https://github.com/PracticalParticle/Bloxchain-Protocol/blob/main/official-deployed-addresses.json) · [Governed account](https://sepolia.basescan.org/address/0xb7330f2d96536c7419ab50a1e81239f17a3853e2) · [Factory creation receipt](https://sepolia.basescan.org/tx/0xbfef4216ed2ec08027cf41d0608d7e4feea44c14f7f896ccfeb57ccd32f41b48)
+
+- [Allowed payment](https://sepolia.basescan.org/tx/0x0ed19bdf038d3f4eeccfcd811b36be0c273c71400b4141d5d26d63080fdeda1b) completed and transferred 123 wei to the approved supplier.
+- [Rejected payment](https://sepolia.basescan.org/tx/0x7265528a95ec06a86e1b08cfaff54cfdff4a9882393bce7109bdfb97c9b261ad) reverted and transferred zero wei. Replaying the recorded call at the parent block returns `TargetNotWhitelisted` for the requested address.
+
+The [builder feedback](FEEDBACK.md) is ready to link from the [Bloxchain Builder Feedback Form](https://forms.gle/DKkTisEkeEeh7nay7). Use the [public repository](https://github.com/annie-bhaiya/veto402) and the published feedback file URL. Note form completion in the submission write-up after submitting it.
 
 ## Hedera workflow
 

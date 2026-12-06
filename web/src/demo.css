@@ -59,6 +59,13 @@
 .workflow-ledger-details { border-color: var(--night-line); }
 .workflow-ledger-details p { color: var(--night-muted); margin-bottom: 0; }
 .workflow-margin strong,.workflow-accounting dd,.workflow-ledger li p { font-variant-numeric: tabular-nums; }
+.recording-entry { display: grid; gap: .55rem; justify-items: start; }
+.recording-chart { grid-template-columns: repeat(3,minmax(0,1fr)); }
+.recording-payment { display: flex; justify-content: space-between; gap: .5rem; border-radius: .6rem; background: var(--inset); padding: .65rem .8rem; }
+.recording-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .55rem; margin-top: 1rem; }
+.recording-actions .primary { margin: 0; }
+.workflow-ledger .recording-note { color: var(--night-muted); }
+.workflow-result[data-proof="rejected"] { background: #f8e2e4; }
 @media(max-width:800px) {
   .workflow-layout { grid-template-columns: 1fr; }
   .workflow-chart li { display: grid; align-content: start; gap: .32rem; padding-inline: .34rem; }

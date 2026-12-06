@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { preflight, type DemoConfig, type Particle } from './demo-api';
+import { preflight, verifyPayout, type DemoConfig, type Particle, type PayoutProof } from './demo-api';
 import './demo.css';
 
 const scenarios = {
@@ -30,6 +30,79 @@ export function liveScenarioValue(scenario:Scenario, config:Pick<DemoConfig,'cap
 
 function Arrow() {
   return <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><path d="M4 12h15m-6-6 6 6-6 6"/></svg>;
+}
+
+function OnChainDemo({recording}: {recording:DemoConfig['recording']}) {
+  const [step,setStep]=useState(0);
+  const [proofs,setProofs]=useState<Partial<Record<PayoutProof['kind'],PayoutProof>>>({});
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState('');
+  const heading=useRef<HTMLHeadingElement>(null);
+  const kind=step===1?'allowed':'rejected';
+  const proof=proofs[kind];
+  const explorer='https://sepolia.basescan.org';
+  const labels=['Show the treasury','Allowed action','Rejected action'];
+  useEffect(()=>{if(step)heading.current?.focus();},[step]);
+
+  async function verify() {
+    if (!recording) return;
+    setBusy(true);setError('');
+    try {const checked=await verifyPayout(kind,recording[kind]);setProofs(current=>({...current,[kind]:checked}));}
+    catch (problem) {setError(problem instanceof Error ? problem.message : 'The receipt could not be checked.');}
+    finally {setBusy(false);}
+  }
+
+  return <div className="vendor-demo">
+    <header className="workflow-heading"><div><h1>Prove the payment rules on-chain</h1>
+      <p>Follow two transactions already mined on Base Sepolia. The same governed treasury pays an approved supplier and rejects a payout to an unapproved address.</p></div>
+      <a className="quiet" href="/demo">Open the full walkthrough</a>
+    </header>
+    <ol className="workflow-chart recording-chart" aria-label="Recording steps">
+      {labels.map((label,index)=><li key={label} data-state={index===step?'active':index<step?'completed':'future'} aria-current={step===index?'step':undefined}>
+        <span className="workflow-node">{index+1}</span><strong>{label}</strong></li>)}
+    </ol>
+    <div className="workflow-layout">
+      <section className="workflow-stage" aria-labelledby="recording-step">
+        <h2 id="recording-step" tabIndex={-1} ref={heading}>{labels[step]}</h2>
+        {!recording?<p role="status">Waiting for the published recording details. If this persists, reload the demo.</p>:step===0?<>
+          <p>veto402 checks payment requests. On Base Sepolia, Bloxchain’s BasicAccount holds the funds and its GuardController decides which addresses can receive a payout.</p>
+          <dl className="workflow-accounts">
+            <div><dt>Governed treasury</dt><dd><a href={`${explorer}/address/${recording.account}`} target="_blank" rel="noreferrer"><code>{recording.account}</code></a></dd></div>
+            <div><dt>Official Bloxchain factory</dt><dd><a href={`${explorer}/address/${recording.factory}`} target="_blank" rel="noreferrer"><code>{recording.factory}</code></a></dd></div>
+          </dl>
+          <div className="links"><a href={`${explorer}/tx/${recording.mint}`} target="_blank" rel="noreferrer">Open treasury creation</a>
+            <a href={`${explorer}/tx/${recording.guard}`} target="_blank" rel="noreferrer">Open allowlist setup</a></div>
+          <button className="primary" onClick={()=>setStep(1)}>Show the allowed action <Arrow/></button>
+        </>:<>
+          <p>{kind==='allowed'?'The agent signs a payment to the approved payout contract. The separate submitter sends it on-chain. The contract forwards the ETH to the supplier.':
+            'The agent and submitter use the same treasury and amount, with the destination changed to an address outside the approved list.'}</p>
+          <div className="recording-payment"><span>Requested amount</span><strong>{proof?.requestedWei??recording.value} wei</strong></div>
+          <dl className="workflow-accounts">
+            <div><dt>Requested destination</dt><dd><code>{kind==='allowed'?recording.target:recording.deniedTarget}</code></dd></div>
+            {kind==='allowed'&&<div><dt>Supplier receiving account</dt><dd><code>{recording.recipient}</code></dd></div>}
+          </dl>
+          <div className="recording-actions"><button className="primary" disabled={busy} onClick={()=>void verify()}>{busy?'Reading Base Sepolia…':proof?'Check receipt again':'Verify mined receipt'} <Arrow/></button>
+            <a className="quiet" href={`${explorer}/tx/${recording[kind]}`} target="_blank" rel="noreferrer">Open receipt in BaseScan</a></div>
+          {error&&<p className="notice error" role="alert">{error}</p>}
+          {proof&&<div className="workflow-result" data-proof={kind} role="status">
+            <strong>{kind==='allowed'?'Supplier payment confirmed':'GuardController blocked the payout'}</strong>
+            <span>{kind==='allowed'?`The relay’s Paid event confirms ${proof.receivedWei} wei reached the supplier.`:
+              'The transaction reverted and 0 wei was transferred. Replaying the recorded call confirms the TargetNotWhitelisted error.'}</span>
+            <span>Block {Number(proof.block).toLocaleString('en-US')}</span>
+          </div>}
+          {kind==='allowed'&&proof&&<button className="quiet" onClick={()=>{setError('');setStep(2);}}>Show the rejected action <Arrow/></button>}
+          {kind==='rejected'&&proof&&<button className="quiet" onClick={()=>{setError('');setStep(0);}}>Back to the treasury</button>}
+        </>}
+      </section>
+      <aside className="workflow-ledger" aria-label="Receipt results">
+        <h2>What moved</h2><p className="recording-note">Base Sepolia · public test network</p>
+        <ol><MoneyLine sender="Governed treasury" receiver="Approved supplier" amount={proofs.allowed?`${proofs.allowed.receivedWei} wei received`:'Awaiting receipt check'} status={proofs.allowed?'Paid':'Unverified'}/>
+          <MoneyLine sender="Governed treasury" receiver="Unapproved address" amount={proofs.rejected?'0 wei transferred':'Awaiting receipt check'} status={proofs.rejected?'Blocked':'Unverified'}/></ol>
+        {recording&&<details className="workflow-details workflow-ledger-details"><summary>Who signed and submitted?</summary>
+          <p>Agent signer <code>{recording.agent}</code></p><p>Restricted submitter <code>{recording.submitter}</code></p></details>}
+      </aside>
+    </div>
+  </div>;
 }
 
 function MoneyLine({sender,receiver,amount,status}: {sender:string;receiver:string;amount:string;status:string}) {
@@ -74,6 +147,10 @@ function TestnetRules({config,scenario}: {config:DemoConfig|null;scenario:Scenar
 }
 
 export function DemoPage({config}: {config:DemoConfig|null}) {
+  return new URLSearchParams(location.search).get('view')==='on-chain' ? <OnChainDemo recording={config?.recording}/> : <Walkthrough config={config}/>;
+}
+
+function Walkthrough({config}: {config:DemoConfig|null}) {
   const [scenario,setScenario]=useState<Scenario>(()=>demoScenario(new URLSearchParams(location.search).get('scenario'))??'routine');
   const [step,setStep]=useState(0);
   const [review,setReview]=useState<'pending'|'ready'>('pending');
@@ -103,7 +180,8 @@ export function DemoPage({config}: {config:DemoConfig|null}) {
   return <div className="vendor-demo">
     <header className="workflow-heading">
       <div><h1>From bill to payment</h1><p>See how a team checks a supplier’s bill, what the check costs, and when money leaves the team’s account.</p></div>
-      <p className="workflow-sample">Interactive example · No money is sent</p>
+      <div className="recording-entry"><p className="workflow-sample">Interactive example · No money is sent</p>
+        <a className="quiet" href="/demo?view=on-chain">Show on-chain receipts <Arrow/></a></div>
     </header>
 
     <ol className="workflow-chart" aria-label="Payment steps">

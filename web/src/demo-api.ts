@@ -3,6 +3,8 @@ export type DemoConfig = {
   sampleValue:string; cap:string|null; reviewAbove:string|null; acceptsPayments:boolean;
   agent:string|null; submitter:string|null; reviewer:string|null; recipient:string|null;
   broker:string|null; provider:string|null; topic:string|null; fee:string;
+  recording?:{account:string;factory:string;target:string;recipient:string;deniedTarget:string;agent:string;submitter:string;
+    allowed:string;rejected:string;mint:string;guard:string;value:string};
 };
 export type Payout = {chainId:84532; account:string; target:string; calldata:string; value:string};
 export type Particle = {
@@ -39,3 +41,6 @@ export async function quotePayout(payout:Payout, origin = location.origin) {
     command:['npm run payer --',origin+'/api',encoded,id,option.payTo,option.amount].join(' ')};
 }
 export const preflight = (payout:Payout) => post('/demo/preflight',payout).then(json<Particle>);
+export type PayoutProof = {kind:'allowed'|'rejected';hash:string;link:string;block:string;account:string;agent:string;
+  submitter:string;target:string;requestedWei:string;receivedWei:string;recipient:string;reason:'Paid'|'TargetNotWhitelisted'};
+export const verifyPayout = (kind:PayoutProof['kind'],hash:string) => post('/demo/proof',{kind,hash}).then(json<PayoutProof>);

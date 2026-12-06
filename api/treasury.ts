@@ -1,6 +1,6 @@
-import { ABIS, TxStatus, TxAction, GUARD_CONTROLLER_FUNCTION_SELECTORS as GS } from '@bloxchain/sdk';
-import { createPublicClient, decodeFunctionData, http, keccak256, parseAbi, toBytes, TransactionNotFoundError,
-  TransactionReceiptNotFoundError, type Address, type Hex } from 'viem';
+import { ABIS, readInnerOutcomes, TxStatus, TxAction, GUARD_CONTROLLER_FUNCTION_SELECTORS as GS } from '@bloxchain/sdk';
+import { BaseError, ContractFunctionRevertedError, createPublicClient, decodeFunctionData, http, keccak256, parseAbi,
+  parseEventLogs, toBytes, TransactionNotFoundError, TransactionReceiptNotFoundError, type Address, type Hex, type TransactionReceipt } from 'viem';
 import type { Settings } from './config.js';
 import { basescan, chainId, describe, relaySelector, type ParticleCheck, type Payload, type Result, type Simulation, type Verdict } from './model.js';
 
@@ -19,6 +19,11 @@ export const relayAbi = parseAbi([
   'function recipient() view returns (address)',
   'event Paid(address indexed recipient, uint256 amount)',
 ]);
+const guardError = parseAbi(['error TargetNotWhitelisted(address target, bytes4 functionSelector)']);
+export function payoutEvent(receipt: TransactionReceipt, payload: Pick<Payload,'target'|'value'>) {
+  return parseEventLogs({abi:relayAbi, logs:receipt.logs.filter(log => log.address.toLowerCase() === payload.target),eventName:'Paid'})
+    .find(log => log.args.amount === BigInt(payload.value));
+}
 export const chainClient = (url?: string) => createPublicClient({
   transport:http(url ?? 'https://sepolia.base.org', {timeout:6000, retryCount:0}),
 });
@@ -133,8 +138,9 @@ export async function evaluate(config: Settings, payload: Payload, providerAvail
   return {verdict, simulation, reasons, particle, action:describe(payload.calldata)};
 }
 
-export async function rejectedPayoutReceipt(config:Settings,payload:Payload,hash:Hex) {
-  if (!config.rpc || !config.submitter || !config.agent || payload.calldata !== relaySelector) return null;
+export async function demoPayoutProof(config:Settings,kind:'allowed'|'rejected',hash:Hex) {
+  const target = kind === 'allowed' ? config.target : config.deniedTarget;
+  if (!config.rpc || !config.treasury || !config.submitter || !config.agent || !target) return null;
   const client = chainClient(config.rpc);
   await assertChain(client);
   let receipt, transaction;
@@ -146,7 +152,8 @@ export async function rejectedPayoutReceipt(config:Settings,payload:Payload,hash
     if (error instanceof TransactionNotFoundError || error instanceof TransactionReceiptNotFoundError) return null;
     throw error;
   }
-  if (receipt.status !== 'reverted' || receipt.to?.toLowerCase() !== payload.account ||
+  if (receipt.status !== (kind === 'allowed' ? 'success' : 'reverted') || receipt.to?.toLowerCase() !== config.treasury ||
+      receipt.blockHash !== transaction.blockHash ||
       transaction.from.toLowerCase() !== config.submitter || transaction.value !== 0n) return null;
   let decoded;
   try { decoded = decodeFunctionData({abi:accountAbi,data:transaction.input}); }
@@ -157,9 +164,32 @@ export async function rejectedPayoutReceipt(config:Settings,payload:Payload,hash
   }];
   const call = meta.txRecord.params;
   if (meta.params.signer.toLowerCase() !== config.agent || call.requester.toLowerCase() !== config.agent ||
-      call.target.toLowerCase() !== payload.target || call.value !== BigInt(payload.value) ||
+      call.target.toLowerCase() !== target || call.value <= 0n ||
       call.executionSelector !== relaySelector || call.executionParams !== '0x') return null;
-  return {status:'reverted',hash,link:basescan+'/tx/'+hash,block:receipt.blockNumber.toString()};
+  const evidence = {kind,hash,link:basescan+'/tx/'+hash,block:receipt.blockNumber.toString(),account:config.treasury,
+    agent:config.agent,submitter:config.submitter,target,requestedWei:call.value.toString()};
+  if (kind === 'allowed') {
+    const paid = payoutEvent(receipt,{target,value:evidence.requestedWei});
+    if (!paid || (config.recipient && paid.args.recipient.toLowerCase() !== config.recipient) ||
+        !readInnerOutcomes(receipt,{address:config.treasury}).some(outcome=>outcome.status === TxStatus.COMPLETED)) return null;
+    return {...evidence,receivedWei:evidence.requestedWei,recipient:paid.args.recipient,reason:'Paid'};
+  }
+  // A revert alone can indicate a bad signature or an expired request. Replay the same call
+  // against the parent block and require the target-specific GuardController error.
+  try {
+    await client.simulateContract({address:config.treasury,abi:[...accountAbi,...guardError],
+      functionName:'requestAndApproveExecution',args:decoded.args,account:transaction.from,
+      gas:transaction.gas,blockNumber:receipt.blockNumber-1n});
+  } catch (error) {
+    const reverted = error instanceof BaseError && error.walk(cause=>cause instanceof ContractFunctionRevertedError);
+    if (reverted instanceof ContractFunctionRevertedError && reverted.data?.errorName === 'TargetNotWhitelisted') {
+      const [denied,selector] = reverted.data.args as [Address,Hex];
+      if (denied.toLowerCase() === target && selector === relaySelector) {
+        return {...evidence,receivedWei:'0',recipient:target,reason:'TargetNotWhitelisted'};
+      }
+    }
+  }
+  return null;
 }
 
 export async function treasuryPolicy(config: Settings) {
