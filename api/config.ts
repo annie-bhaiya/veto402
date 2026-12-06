@@ -20,7 +20,8 @@ export function settings() {
   const raw = z.object({
     broker: idSchema.optional(), topic: idSchema.optional(), providerUrl: z.string().url().optional(),
     providerPayTo: idSchema.optional(), providerMax: positive.optional(), fee: positive,
-    treasury: address.optional(), agent: address.optional(), target: address.optional(),
+    treasury: address.optional(), agent: address.optional(), submitter: address.optional(),
+    target: address.optional(), recipient: address.optional(),
     cap: uint.optional(), reviewAbove: uint.optional(), owner: address.optional(),
     deniedTarget: address.optional(), rpc: z.string().url().optional(),
   }).parse({
@@ -28,6 +29,7 @@ export function settings() {
     providerUrl: optional('PROVIDER_URL'), providerPayTo: optional('PROVIDER_PAY_TO'),
     providerMax: optional('PROVIDER_MAX_TINYBARS'), fee: optional('SCAN_FEE_TINYBARS') ?? '25000000',
     treasury: optional('TREASURY_ACCOUNT'), agent: optional('TREASURY_AGENT'),
+    submitter: optional('TREASURY_SUBMITTER'), recipient: optional('TREASURY_RECIPIENT'),
     target: optional('TREASURY_TARGET'), cap: optional('TREASURY_CAP_WEI'),
     reviewAbove: optional('TREASURY_REVIEW_ABOVE_WEI'),
     owner: optional('TREASURY_REVIEWER'), deniedTarget: optional('TREASURY_DENIED_TARGET'),

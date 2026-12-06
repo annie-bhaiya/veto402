@@ -71,6 +71,8 @@ async function submitStore(mode: 'execute'|'request') {
       if (duration < 20n) throw new Error('Clearance expires too soon to submit');
       const data = mode === 'execute' ? await preparePayout(payload, agent, duration)
         : encodeFunctionData({abi:accountAbi, functionName:'executeWithTimeLock', args:delayArgs(payload)});
+      await client.simulateContract({address:payload.target,abi:relayAbi,functionName:'pay',
+        account:treasury,value:BigInt(payload.value)});
       await client.call({account:signer.account.address,to:treasury,data,gas});
       const transaction = await signer.prepareTransactionRequest({to:treasury, data, gas});
       raw = await signer.signTransaction(transaction);

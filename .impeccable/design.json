@@ -1,0 +1,439 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-06T10:24:46.180Z",
+  "title": "Design System: veto402",
+  "extensions": {
+    "colorMeta": {
+      "lime": {
+        "role": "primary",
+        "displayName": "Action lime",
+        "tonalRamp": [
+          "oklch(15% 0.139 118.4)",
+          "oklch(26% 0.139 118.4)",
+          "oklch(38% 0.139 118.4)",
+          "oklch(49% 0.139 118.4)",
+          "oklch(61% 0.139 118.4)",
+          "oklch(72% 0.139 118.4)",
+          "oklch(84% 0.139 118.4)",
+          "oklch(95% 0.139 118.4)"
+        ]
+      },
+      "olive-ink": {
+        "role": "primary",
+        "displayName": "Olive ink",
+        "tonalRamp": [
+          "oklch(15% 0.078 125.7)",
+          "oklch(26% 0.078 125.7)",
+          "oklch(38% 0.078 125.7)",
+          "oklch(49% 0.078 125.7)",
+          "oklch(61% 0.078 125.7)",
+          "oklch(72% 0.078 125.7)",
+          "oklch(84% 0.078 125.7)",
+          "oklch(95% 0.078 125.7)"
+        ]
+      },
+      "navy": {
+        "role": "secondary",
+        "displayName": "Ledger navy",
+        "tonalRamp": [
+          "oklch(15% 0.042 268.4)",
+          "oklch(26% 0.042 268.4)",
+          "oklch(38% 0.042 268.4)",
+          "oklch(49% 0.042 268.4)",
+          "oklch(61% 0.042 268.4)",
+          "oklch(72% 0.042 268.4)",
+          "oklch(84% 0.042 268.4)",
+          "oklch(95% 0.042 268.4)"
+        ]
+      },
+      "navy-text": {
+        "role": "neutral",
+        "displayName": "Text on navy",
+        "tonalRamp": [
+          "oklch(15% 0.013 97.4)",
+          "oklch(26% 0.013 97.4)",
+          "oklch(38% 0.013 97.4)",
+          "oklch(49% 0.013 97.4)",
+          "oklch(61% 0.013 97.4)",
+          "oklch(72% 0.013 97.4)",
+          "oklch(84% 0.013 97.4)",
+          "oklch(95% 0.013 97.4)"
+        ]
+      },
+      "navy-muted": {
+        "role": "neutral",
+        "displayName": "Secondary text on navy",
+        "tonalRamp": [
+          "oklch(15% 0.021 267.3)",
+          "oklch(26% 0.021 267.3)",
+          "oklch(38% 0.021 267.3)",
+          "oklch(49% 0.021 267.3)",
+          "oklch(61% 0.021 267.3)",
+          "oklch(72% 0.021 267.3)",
+          "oklch(84% 0.021 267.3)",
+          "oklch(95% 0.021 267.3)"
+        ]
+      },
+      "navy-line": {
+        "role": "neutral",
+        "displayName": "Divider on navy",
+        "tonalRamp": [
+          "oklch(15% 0.038 265.8)",
+          "oklch(26% 0.038 265.8)",
+          "oklch(38% 0.038 265.8)",
+          "oklch(49% 0.038 265.8)",
+          "oklch(61% 0.038 265.8)",
+          "oklch(72% 0.038 265.8)",
+          "oklch(84% 0.038 265.8)",
+          "oklch(95% 0.038 265.8)"
+        ]
+      },
+      "policy-blue": {
+        "role": "tertiary",
+        "displayName": "Policy blue",
+        "tonalRamp": [
+          "oklch(15% 0.015 273.8)",
+          "oklch(26% 0.015 273.8)",
+          "oklch(38% 0.015 273.8)",
+          "oklch(49% 0.015 273.8)",
+          "oklch(61% 0.015 273.8)",
+          "oklch(72% 0.015 273.8)",
+          "oklch(84% 0.015 273.8)",
+          "oklch(95% 0.015 273.8)"
+        ]
+      },
+      "network-blue": {
+        "role": "tertiary",
+        "displayName": "Network blue",
+        "tonalRamp": [
+          "oklch(15% 0.025 271.1)",
+          "oklch(26% 0.025 271.1)",
+          "oklch(38% 0.025 271.1)",
+          "oklch(49% 0.025 271.1)",
+          "oklch(61% 0.025 271.1)",
+          "oklch(72% 0.025 271.1)",
+          "oklch(84% 0.025 271.1)",
+          "oklch(95% 0.025 271.1)"
+        ]
+      },
+      "network-ink": {
+        "role": "tertiary",
+        "displayName": "Network ink",
+        "tonalRamp": [
+          "oklch(15% 0.084 266.4)",
+          "oklch(26% 0.084 266.4)",
+          "oklch(38% 0.084 266.4)",
+          "oklch(49% 0.084 266.4)",
+          "oklch(61% 0.084 266.4)",
+          "oklch(72% 0.084 266.4)",
+          "oklch(84% 0.084 266.4)",
+          "oklch(95% 0.084 266.4)"
+        ]
+      },
+      "parchment": {
+        "role": "neutral",
+        "displayName": "Parchment",
+        "tonalRamp": [
+          "oklch(15% 0.009 100.0)",
+          "oklch(26% 0.009 100.0)",
+          "oklch(38% 0.009 100.0)",
+          "oklch(49% 0.009 100.0)",
+          "oklch(61% 0.009 100.0)",
+          "oklch(72% 0.009 100.0)",
+          "oklch(84% 0.009 100.0)",
+          "oklch(95% 0.009 100.0)"
+        ]
+      },
+      "paper": {
+        "role": "neutral",
+        "displayName": "Paper",
+        "tonalRamp": [
+          "oklch(15% 0.005 95.1)",
+          "oklch(26% 0.005 95.1)",
+          "oklch(38% 0.005 95.1)",
+          "oklch(49% 0.005 95.1)",
+          "oklch(61% 0.005 95.1)",
+          "oklch(72% 0.005 95.1)",
+          "oklch(84% 0.005 95.1)",
+          "oklch(95% 0.005 95.1)"
+        ]
+      },
+      "inset-paper": {
+        "role": "neutral",
+        "displayName": "Inset paper",
+        "tonalRamp": [
+          "oklch(15% 0.011 100.8)",
+          "oklch(26% 0.011 100.8)",
+          "oklch(38% 0.011 100.8)",
+          "oklch(49% 0.011 100.8)",
+          "oklch(61% 0.011 100.8)",
+          "oklch(72% 0.011 100.8)",
+          "oklch(84% 0.011 100.8)",
+          "oklch(95% 0.011 100.8)"
+        ]
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "tonalRamp": [
+          "oklch(15% 0.032 265.9)",
+          "oklch(26% 0.032 265.9)",
+          "oklch(38% 0.032 265.9)",
+          "oklch(49% 0.032 265.9)",
+          "oklch(61% 0.032 265.9)",
+          "oklch(72% 0.032 265.9)",
+          "oklch(84% 0.032 265.9)",
+          "oklch(95% 0.032 265.9)"
+        ]
+      },
+      "muted-ink": {
+        "role": "neutral",
+        "displayName": "Secondary ink",
+        "tonalRamp": [
+          "oklch(15% 0.031 268.5)",
+          "oklch(26% 0.031 268.5)",
+          "oklch(38% 0.031 268.5)",
+          "oklch(49% 0.031 268.5)",
+          "oklch(61% 0.031 268.5)",
+          "oklch(72% 0.031 268.5)",
+          "oklch(84% 0.031 268.5)",
+          "oklch(95% 0.031 268.5)"
+        ]
+      },
+      "divider": {
+        "role": "neutral",
+        "displayName": "Divider",
+        "tonalRamp": [
+          "oklch(15% 0.011 100.8)",
+          "oklch(26% 0.011 100.8)",
+          "oklch(38% 0.011 100.8)",
+          "oklch(49% 0.011 100.8)",
+          "oklch(61% 0.011 100.8)",
+          "oklch(72% 0.011 100.8)",
+          "oklch(84% 0.011 100.8)",
+          "oklch(95% 0.011 100.8)"
+        ]
+      },
+      "review-ink": {
+        "role": "tertiary",
+        "displayName": "Review ink",
+        "tonalRamp": [
+          "oklch(15% 0.091 63.5)",
+          "oklch(26% 0.091 63.5)",
+          "oklch(38% 0.091 63.5)",
+          "oklch(49% 0.091 63.5)",
+          "oklch(61% 0.091 63.5)",
+          "oklch(72% 0.091 63.5)",
+          "oklch(84% 0.091 63.5)",
+          "oklch(95% 0.091 63.5)"
+        ]
+      },
+      "review-wash": {
+        "role": "tertiary",
+        "displayName": "Review wash",
+        "tonalRamp": [
+          "oklch(15% 0.037 76.6)",
+          "oklch(26% 0.037 76.6)",
+          "oklch(38% 0.037 76.6)",
+          "oklch(49% 0.037 76.6)",
+          "oklch(61% 0.037 76.6)",
+          "oklch(72% 0.037 76.6)",
+          "oklch(84% 0.037 76.6)",
+          "oklch(95% 0.037 76.6)"
+        ]
+      },
+      "cleared-ink": {
+        "role": "tertiary",
+        "displayName": "Cleared ink",
+        "tonalRamp": [
+          "oklch(15% 0.091 143.3)",
+          "oklch(26% 0.091 143.3)",
+          "oklch(38% 0.091 143.3)",
+          "oklch(49% 0.091 143.3)",
+          "oklch(61% 0.091 143.3)",
+          "oklch(72% 0.091 143.3)",
+          "oklch(84% 0.091 143.3)",
+          "oklch(95% 0.091 143.3)"
+        ]
+      },
+      "cleared-wash": {
+        "role": "tertiary",
+        "displayName": "Cleared wash",
+        "tonalRamp": [
+          "oklch(15% 0.040 132.4)",
+          "oklch(26% 0.040 132.4)",
+          "oklch(38% 0.040 132.4)",
+          "oklch(49% 0.040 132.4)",
+          "oklch(61% 0.040 132.4)",
+          "oklch(72% 0.040 132.4)",
+          "oklch(84% 0.040 132.4)",
+          "oklch(95% 0.040 132.4)"
+        ]
+      },
+      "blocked-ink": {
+        "role": "tertiary",
+        "displayName": "Blocked ink",
+        "tonalRamp": [
+          "oklch(15% 0.146 17.7)",
+          "oklch(26% 0.146 17.7)",
+          "oklch(38% 0.146 17.7)",
+          "oklch(49% 0.146 17.7)",
+          "oklch(61% 0.146 17.7)",
+          "oklch(72% 0.146 17.7)",
+          "oklch(84% 0.146 17.7)",
+          "oklch(95% 0.146 17.7)"
+        ]
+      },
+      "blocked-wash": {
+        "role": "tertiary",
+        "displayName": "Blocked wash",
+        "tonalRamp": [
+          "oklch(15% 0.024 11.3)",
+          "oklch(26% 0.024 11.3)",
+          "oklch(38% 0.024 11.3)",
+          "oklch(49% 0.024 11.3)",
+          "oklch(61% 0.024 11.3)",
+          "oklch(72% 0.024 11.3)",
+          "oklch(84% 0.024 11.3)",
+          "oklch(95% 0.024 11.3)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Page title",
+        "purpose": "Main title of each operator view."
+      },
+      "headline": {
+        "displayName": "Panel heading",
+        "purpose": "Titles for forms, the fee, the queue, and the ledger."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Explanations and operator guidance."
+      },
+      "data": {
+        "displayName": "Monospace data",
+        "purpose": "Addresses, commands, and check references."
+      },
+      "amount": {
+        "displayName": "Quoted amount",
+        "purpose": "Fee figure, with smaller currency label."
+      }
+    },
+    "shadows": [],
+    "motion": [],
+    "breakpoints": [
+      {
+        "name": "narrow-content",
+        "value": "350px"
+      },
+      {
+        "name": "navigation-labels",
+        "value": "440px"
+      },
+      {
+        "name": "compact-header",
+        "value": "620px"
+      },
+      {
+        "name": "walkthrough-stack",
+        "value": "800px"
+      },
+      {
+        "name": "operator-stack",
+        "value": "850px"
+      },
+      {
+        "name": "quote-focus",
+        "value": "870px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary action",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Lime marks the next operator action.",
+      "html": "<button class=\"ds-primary\" type=\"button\">Get a fee quote <svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" aria-hidden=\"true\"><path d=\"M4 12h15m-6-6 6 6-6 6\"/></svg></button>",
+      "css": ".ds-primary { display: inline-flex; align-items: center; justify-content: center; gap: .45rem; min-height: 42px; padding: .55rem .85rem; border: 1px solid #b9d16d; border-radius: .58rem; background: var(--accent, #dff586); color: var(--ink, #1b2232); font-family: \"Instrument Sans\", system-ui, sans-serif; font-size: 1rem; font-weight: 700; cursor: pointer; } .ds-primary:hover { background: #d1ec67; } .ds-primary:focus-visible { outline: 2px solid #546827; outline-offset: 4px; }"
+    },
+    {
+      "name": "Quiet action",
+      "kind": "button",
+      "refersTo": "button-quiet",
+      "description": "A bordered control for supporting actions.",
+      "html": "<button class=\"ds-quiet\" type=\"button\">Approved address example</button>",
+      "css": ".ds-quiet { display: inline-flex; align-items: center; justify-content: center; gap: .45rem; min-height: 42px; padding: .55rem .85rem; border: 1px solid var(--line, #d3d2ca); border-radius: .58rem; background: transparent; color: var(--ink, #1b2232); font-family: \"Instrument Sans\", system-ui, sans-serif; font-size: 1rem; font-weight: 700; cursor: pointer; } .ds-quiet:hover { background: #e9e8de; } .ds-quiet:focus-visible { outline: 2px solid #546827; outline-offset: 4px; }"
+    },
+    {
+      "name": "Address field",
+      "kind": "input",
+      "refersTo": "address-field",
+      "description": "A labeled monospace field for a payment address.",
+      "html": "<label class=\"ds-field\">From <input class=\"ds-address\" type=\"text\" placeholder=\"0x…\" autocomplete=\"off\"></label>",
+      "css": ".ds-field { display: grid; gap: .37rem; color: var(--ink, #1b2232); font-family: \"Instrument Sans\", system-ui, sans-serif; font-weight: 700; } .ds-address { min-width: 0; background: var(--surface, #fcfbf7); color: var(--ink, #1b2232); border: 1px solid #767a6c; border-radius: .55rem; padding: .66rem .77rem; min-height: 44px; box-sizing: border-box; font: .9rem var(--mono, \"Cascadia Code\", \"SFMono-Regular\", Consolas, monospace); caret-color: var(--accent-ink, #374815); } .ds-address:hover { border-color: #626958; } .ds-address::placeholder { color: #626876; } .ds-address:focus-visible { outline: 2px solid #546827; outline-offset: 4px; }"
+    },
+    {
+      "name": "Operator navigation",
+      "kind": "nav",
+      "refersTo": "active-nav",
+      "description": "Lime identifies the current view within the navy header.",
+      "html": "<nav class=\"ds-nav\" aria-label=\"Operator views\"><a href=\"#check-payment\" aria-current=\"page\">Check payment</a><a href=\"#activity\">Activity</a><a href=\"#treasury\">Treasury</a></nav>",
+      "css": ".ds-nav { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem; padding: .82rem; background: var(--night, #222a40); font-family: \"Instrument Sans\", system-ui, sans-serif; } .ds-nav a { display: flex; align-items: center; box-sizing: border-box; min-height: 40px; padding: .55rem .72rem; border-radius: .57rem; color: var(--night-muted, #c0c6d4); text-decoration: none; font-size: .88rem; font-weight: 600; } .ds-nav a:hover { background: #303953; color: var(--night-ink, #f6f4ea); } .ds-nav a[aria-current] { background: var(--accent, #dff586); color: var(--ink, #1b2232); } .ds-nav a:focus-visible { outline: 2px solid var(--accent, #dff586); outline-offset: 4px; }"
+    },
+    {
+      "name": "Network chip",
+      "kind": "chip",
+      "refersTo": "network-chip",
+      "description": "A written network label with a matching dot.",
+      "html": "<span class=\"ds-network\"><i aria-hidden=\"true\"></i>Base Sepolia</span>",
+      "css": ".ds-network { display: inline-flex; align-items: center; gap: .45rem; padding: .45rem .64rem; background: #e3e9fb; color: #344777; border-radius: 30px; white-space: nowrap; font-family: \"Instrument Sans\", system-ui, sans-serif; font-weight: 600; font-size: .8rem; } .ds-network i { height: .42rem; width: .42rem; border-radius: 50%; background: currentColor; }"
+    },
+    {
+      "name": "Review status",
+      "kind": "chip",
+      "refersTo": "status-review",
+      "description": "A written decision state on a warm wash.",
+      "html": "<span class=\"ds-review-status\"><i aria-hidden=\"true\"></i>Awaiting review</span>",
+      "css": ".ds-review-status { display: inline-flex; align-items: center; gap: .38rem; padding: .28rem .58rem; background: #f7e6ce; color: var(--warm, #754611); border-radius: 1rem; font-family: \"Instrument Sans\", system-ui, sans-serif; font-weight: 700; font-size: .79rem; } .ds-review-status i { height: .42rem; width: .42rem; border-radius: 50%; background: currentColor; }"
+    },
+    {
+      "name": "Review queue panel",
+      "kind": "card",
+      "refersTo": "work-panel",
+      "description": "The light work surface for pending owner decisions.",
+      "html": "<section class=\"ds-review-panel\"><h2>Payments to review</h2><p>The owner can approve a request after its waiting period ends.</p><button class=\"ds-quiet\" type=\"button\">Connect the owner’s wallet</button></section>",
+      "css": ".ds-review-panel { min-width: 0; border-radius: 16px; padding: clamp(1rem, 2.8vw, 1.65rem); background: var(--surface, #fcfbf7); color: var(--ink, #1b2232); border: 1px solid var(--line, #d3d2ca); font-family: \"Instrument Sans\", system-ui, sans-serif; } .ds-review-panel h2 { margin: 0; font-size: 1.4rem; line-height: 1.18; letter-spacing: -.027em; } .ds-review-panel p { color: var(--muted, #51586a); line-height: 1.54; margin: .5rem 0 .85rem; } .ds-quiet { display: inline-flex; align-items: center; justify-content: center; gap: .45rem; min-height: 42px; padding: .55rem .85rem; border: 1px solid var(--line, #d3d2ca); border-radius: .58rem; background: transparent; color: var(--ink, #1b2232); font-family: \"Instrument Sans\", system-ui, sans-serif; font-size: 1rem; font-weight: 700; cursor: pointer; } .ds-quiet:hover { background: #e9e8de; } .ds-quiet:focus-visible { outline: 2px solid #546827; outline-offset: 4px; }"
+    },
+    {
+      "name": "Fee quote",
+      "kind": "custom",
+      "refersTo": "fee-quote",
+      "description": "The check fee, currency, and receiving network at a glance.",
+      "html": "<section class=\"ds-fee\"><h2>Fee for the check</h2><p>Paid to veto402 on Hedera Testnet</p><p class=\"ds-fee-amount\">0.25 <span>HBAR</span></p><p class=\"ds-fee-note\">Getting a quote is free. The check fee and the supplier’s ETH payment are separate.</p></section>",
+      "css": ".ds-fee { min-width: 0; border-radius: 16px; padding: clamp(1rem, 2.8vw, 1.65rem); background: var(--night, #222a40); color: var(--night-ink, #f6f4ea); border: 0; font-family: \"Instrument Sans\", system-ui, sans-serif; } .ds-fee h2 { margin: 0; font-size: 1.4rem; line-height: 1.18; letter-spacing: -.027em; } .ds-fee p { color: var(--night-muted, #c0c6d4); line-height: 1.54; margin: .5rem 0 0; } .ds-fee .ds-fee-amount { font-variant-numeric: tabular-nums; color: var(--night-ink, #f6f4ea); font-size: 3.6rem; font-weight: 700; line-height: 1.05; letter-spacing: -.035em; margin: 1.65rem 0 .65rem; overflow-wrap: anywhere; } .ds-fee-amount span { color: var(--accent, #dff586); font-size: 1rem; letter-spacing: 0; } .ds-fee .ds-fee-note { margin: 1.25rem 0 0; padding-top: .8rem; border-top: 1px solid var(--night-line, #525c72); }"
+    },
+    {
+      "name": "Walkthrough ledger",
+      "kind": "custom",
+      "refersTo": "workflow-ledger",
+      "description": "Transfers show sender and recipient above the amount and state.",
+      "html": "<section class=\"ds-ledger\"><h2>Who pays whom</h2><h3>Cost of checking the bill <span>HBAR</span></h3><ol><li><div><strong>Team’s fee account</strong><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" aria-hidden=\"true\"><path d=\"M4 12h15m-6-6 6 6-6 6\"/></svg><strong>veto402 broker</strong></div><p><span>0.25 HBAR</span><span>Paid</span></p></li></ol><details><summary>Which accounts belong to the team?</summary><p>The team’s fee account holds HBAR for checking bills. Its treasury holds ETH for paying suppliers.</p></details></section>",
+      "css": ".ds-ledger { min-width: 0; border-radius: 16px; padding: clamp(1rem, 2.8vw, 1.65rem); background: var(--night, #222a40); color: var(--night-ink, #f6f4ea); border: 0; font-family: \"Instrument Sans\", system-ui, sans-serif; } .ds-ledger h2 { margin: 0; font-size: 1.4rem; line-height: 1.18; letter-spacing: -.027em; } .ds-ledger h3 { display: flex; justify-content: space-between; gap: .5rem; margin: 1.2rem 0 .5rem; font-size: 1.05rem; } .ds-ledger h3 span { color: var(--night-muted, #c0c6d4); font-size: .82rem; } .ds-ledger ol { margin: 0; padding: 0; list-style: none; } .ds-ledger li { border-top: 1px solid var(--night-line, #525c72); padding: .65rem 0; } .ds-ledger li div { display: grid; grid-template-columns: minmax(0,1fr) auto minmax(0,1.05fr); align-items: center; gap: .35rem; } .ds-ledger li strong { overflow-wrap: anywhere; } .ds-ledger li p { display: flex; justify-content: space-between; gap: .32rem; margin: .18rem 0 0; color: var(--night-muted, #c0c6d4); font-size: .87rem; font-variant-numeric: tabular-nums; } .ds-ledger li p span:last-child, .ds-ledger li svg { color: var(--accent, #dff586); } .ds-ledger details { margin-top: .9rem; padding-top: .68rem; border-top: 1px solid var(--night-line, #525c72); font-size: .91rem; } .ds-ledger summary { width: fit-content; cursor: pointer; font-weight: 700; } .ds-ledger details p { color: var(--night-muted, #c0c6d4); margin-bottom: 0; } .ds-ledger summary:focus-visible { outline: 2px solid var(--accent, #dff586); outline-offset: 4px; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "A clear payment desk",
+    "overview": "Operators can see who pays whom, what the check costs, and which decision comes next. Warm paper holds the working forms and review queue. Navy gives the fee and walkthrough ledger a distinct place in the scan.",
+    "keyCharacteristics": [
+      "Visible From and To fields and currency labels",
+      "Lime for the primary action and active navigation",
+      "Native disclosures for exact protocol details"
+    ],
+    "rules": [],
+    "dos": [],
+    "donts": []
+  }
+}

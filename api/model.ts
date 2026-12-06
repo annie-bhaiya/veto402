@@ -22,6 +22,7 @@ export type Payload = z.infer<typeof payloadSchema>;
 export type Verdict = 'cleared' | 'review' | 'blocked';
 export type ExecutionStatus = 'unsubmitted' | 'pending' | 'executed' | 'awaiting review' | 'reverted' | 'cancelled';
 export type Simulation = 'passed' | 'reverted' | 'unavailable' | 'skipped';
+export type ParticleCheck = { label: string; status: 'passed' | 'blocked' | 'unavailable'; detail: string };
 export type Receipt = { id: string; amount: string; fees?: string; payer?: string; payTo?: string };
 export type Result = {
   id: string;
@@ -29,6 +30,7 @@ export type Result = {
   verdict: Verdict;
   reasons: string[];
   simulation: Simulation;
+  particle?: { route: 'automatic' | 'review' | 'blocked'; checks: ParticleCheck[] };
   scannedAt: string;
   expiresAt: string;
   action: string;

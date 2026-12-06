@@ -3,7 +3,7 @@ import { parseEventLogs, type TransactionReceipt } from 'viem';
 import type { Settings } from './config.js';
 import type { Payload } from './model.js';
 import type { Scan, ScanStore } from './store.js';
-import { assertChain, chainClient, relayAbi } from './treasury.js';
+import { accountAbi, assertChain, chainClient, relayAbi } from './treasury.js';
 
 export function payoutEvent(receipt: TransactionReceipt, payload: Payload) {
   return parseEventLogs({abi:relayAbi, logs:receipt.logs.filter(log => log.address.toLowerCase() === payload.target),eventName:'Paid'})
@@ -36,6 +36,11 @@ export async function reconcileExecution(config: Settings, store: ScanStore, sca
     return;
   }
   if (!scan.reviewId || scan.execution !== 'awaiting review') return;
+  if (!scan.reviewReleaseAt && config.agent) {
+    const item = await client.readContract({address:scan.payload.account,abi:accountAbi,account:config.agent,
+      functionName:'getTransaction',args:[BigInt(scan.reviewId)]}) as {releaseTime:bigint};
+    if (item.releaseTime > 0n) store.change(scan.id,row=>({...row,reviewReleaseAt:item.releaseTime.toString()}));
+  }
   const latest = await client.getBlockNumber();
   const fromBlock = scan.reviewSearchBlock ? BigInt(scan.reviewSearchBlock) : latest;
   if (fromBlock > latest) return;

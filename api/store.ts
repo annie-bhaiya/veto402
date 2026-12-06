@@ -29,6 +29,7 @@ export type Scan = {
   executionRaw: Hex | null;
   executionMode?: 'execute' | 'request';
   reviewId: string | null;
+  reviewReleaseAt?: string;
   reviewHash?: Hex;
   reviewSearchBlock?: string;
 };

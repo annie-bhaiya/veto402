@@ -10,7 +10,7 @@ import type { Settings } from './config.js';
 import { paymentCandidate } from './hedera.js';
 import { asset, network, payloadSchema, relaySelector, transactionDigest, type Payload } from './model.js';
 import { ScanStore } from './store.js';
-import { treasuryPolicy } from './treasury.js';
+import { particlePreflight, rejectedPayoutReceipt, treasuryPolicy } from './treasury.js';
 
 const idPattern = /^[a-zA-Z0-9_-]{32}$/;
 const requestKey = z.string().regex(/^[a-zA-Z0-9_-]{32,96}$/);
@@ -73,7 +73,32 @@ export function buildApp(config: Settings, store: ScanStore) {
     account:config.treasury ?? null, target:config.target ?? null, deniedTarget:config.deniedTarget ?? null,
     agent:config.agent ?? null, selector:relaySelector,
     sampleValue:config.reviewAbove === '0' ? '1' : (config.reviewAbove ?? '1'),
+    cap:config.cap ?? null, reviewAbove:config.reviewAbove ?? null,
+    submitter:config.submitter ?? null, reviewer:config.owner ?? null, recipient:config.recipient ?? null,
+    provider:config.providerPayTo ?? null, topic:config.topic ?? null,
   }));
+  app.post('/demo/preflight', async (req,res) => {
+    const parsed = payloadSchema.safeParse(req.body);
+    if (!parsed.success || parsed.data.account !== config.treasury) {
+      res.status(400).json({error:'Use a payout from the configured Base Sepolia treasury.'});
+      return;
+    }
+    res.json(await particlePreflight(config,parsed.data));
+  });
+  app.post('/demo/rejection', async (req,res) => {
+    const hash = z.string().regex(/^0x[a-fA-F0-9]{64}$/).safeParse(req.body?.hash);
+    const parsed = payloadSchema.safeParse(req.body?.payload);
+    if (!hash.success || !parsed.success || parsed.data.account !== config.treasury || parsed.data.target !== config.deniedTarget) {
+      res.status(400).json({error:'Enter a Base Sepolia transaction hash for the configured substituted target.'});
+      return;
+    }
+    const receipt = await rejectedPayoutReceipt(config,parsed.data,hash.data.toLowerCase() as `0x${string}`);
+    if (!receipt) {
+      res.status(404).json({error:'No matching mined revert was found for this treasury and payout.'});
+      return;
+    }
+    res.json(receipt);
+  });
 
   app.post('/scan', (req,res,next) => {
     const parsed = payloadSchema.safeParse(req.body);

@@ -1,11 +1,14 @@
 import { ABIS, TxStatus, TxAction, GUARD_CONTROLLER_FUNCTION_SELECTORS as GS } from '@bloxchain/sdk';
-import { createPublicClient, http, keccak256, parseAbi, toBytes, type Address, type Hex } from 'viem';
+import { createPublicClient, decodeFunctionData, http, keccak256, parseAbi, toBytes, TransactionNotFoundError,
+  TransactionReceiptNotFoundError, type Address, type Hex } from 'viem';
 import type { Settings } from './config.js';
-import { chainId, describe, relaySelector, type Payload, type Simulation, type Verdict } from './model.js';
+import { basescan, chainId, describe, relaySelector, type ParticleCheck, type Payload, type Result, type Simulation, type Verdict } from './model.js';
 
 export const accountAbi = ABIS.BasicAccount;
 export const roleName = 'VETO_AGENT';
 export const roleHash = keccak256(toBytes(roleName));
+const submitterRole = keccak256(toBytes('VETO_SUBMITTER'));
+const ownerRole = keccak256(toBytes('OWNER_ROLE'));
 export const operationName = 'VETO_CAPPED_PAYOUT';
 export const operation = keccak256(toBytes(operationName));
 export const innerGas = 120000n;
@@ -32,47 +35,131 @@ export function delayArgs(payload: Payload) {
   return [payload.target, BigInt(payload.value), selector, params, innerGas, operation] as const;
 }
 
-export async function evaluate(config: Settings, payload: Payload, providerAvailable: boolean) {
-  const reasons: string[] = [];
-  let simulation: Simulation = 'skipped';
-  let verdict: Verdict = 'blocked';
+type Permission = {functionSelector:Hex;grantedActionsBitmap:number};
+const grant = (permissions:Permission[], action:number, selector:Hex) =>
+  [relaySelector, selector].every(required => permissions.some(item =>
+    item.functionSelector === required && (item.grantedActionsBitmap & 1 << action) !== 0));
+
+export async function particlePreflight(config: Settings, payload: Payload) {
+  const checks: ParticleCheck[] = [];
   const value = BigInt(payload.value);
-  if (payload.account !== config.treasury || payload.target !== config.target) reasons.push('The account or target is outside the configured treasury policy.');
-  if (payload.calldata !== relaySelector) reasons.push('This selector is outside the configured payout policy.');
-  if (!config.cap || value === 0n || value > BigInt(config.cap)) reasons.push('Native value is zero or outside the configured wei cap.');
-  if (reasons.length === 0) {
-    if (!config.rpc || !config.agent) {
-      simulation = 'unavailable';
-      reasons.push('The restricted caller or Base Sepolia RPC is unavailable.');
-    } else {
-      const client = chainClient(config.rpc);
-      try {
-        await assertChain(client);
-        const [onChainCap, treasury] = await Promise.all([
-          client.readContract({address:payload.target, abi:relayAbi, functionName:'cap'}),
-          client.readContract({address:payload.target, abi:relayAbi, functionName:'treasury'}),
-        ]);
-        if (onChainCap !== BigInt(config.cap!) || treasury.toLowerCase() !== payload.account) {
-          throw new Error('Configured policy differs from relay');
-        }
-        await client.simulateContract({address:payload.account, abi:accountAbi,
-          functionName:'executeWithTimeLock', args:delayArgs(payload), account:config.agent});
-        await client.simulateContract({address:payload.target, abi:relayAbi,
-          functionName:'pay', value, account:payload.account});
-        simulation = 'passed';
-      } catch (error) {
-        const reverted = error instanceof Error && (error.message.includes('revert') || error.name === 'ContractFunctionExecutionError' && error.message.includes('returned no data'));
-        simulation = reverted ? 'reverted' : 'unavailable';
-        reasons.push(reverted ? 'The governed request or payout reverted in simulation.' : 'Base Sepolia simulation or policy verification is unavailable.');
-      }
-    }
+  const review = config.reviewAbove !== undefined && value > BigInt(config.reviewAbove);
+  const record = (label: string, passed: boolean, good: string, bad: string) =>
+    checks.push({label, status:passed ? 'passed' : 'blocked', detail:passed ? good : bad});
+  const result = (simulation: Simulation) => ({
+    route:(simulation === 'passed' ? (review ? 'review' : 'automatic') : 'blocked') as 'automatic'|'review'|'blocked',
+    checks,simulation,
+  });
+  record('Payout request',payload.account === config.treasury && payload.calldata === relaySelector && value > 0n,
+    'The request uses the configured treasury and payout selector.','The request does not match the treasury, payout selector or positive value requirement.');
+  if (checks[0].status === 'blocked') return result('skipped');
+  if (!config.rpc || !config.agent || !config.target || !config.cap) {
+    checks.push({label:'Base Sepolia access',status:'unavailable',detail:'Treasury policy or RPC settings are incomplete.'});
+    return result('unavailable');
   }
+  const wallet = review ? config.owner : config.submitter;
+  const client = chainClient(config.rpc);
+  let checkpoint = 'Base Sepolia policy reads';
+  try {
+    await assertChain(client);
+    const blockNumber = await client.getBlockNumber();
+    const asAgent = {address:payload.account,abi:accountAbi,account:config.agent,blockNumber} as const;
+    const relay = {address:config.target,abi:relayAbi,blockNumber} as const;
+    const [allowed, cap, treasury, recipient] = await Promise.all([
+      client.readContract({...asAgent,functionName:'getFunctionWhitelistTargets',args:[relaySelector]}) as Promise<Address[]>,
+      client.readContract({...relay,functionName:'cap'}),
+      client.readContract({...relay,functionName:'treasury'}),
+      client.readContract({...relay,functionName:'recipient'}),
+    ]);
+    record('GuardController allowlist',payload.target === config.target && allowed.some(item=>item.toLowerCase() === payload.target),
+      'GuardController allows this payout target.','GuardController policy excludes the requested payout target.');
+    record('Payout limit and recipient',treasury.toLowerCase() === payload.account && cap === BigInt(config.cap) && value <= cap &&
+      (!config.recipient || config.recipient === recipient.toLowerCase()),
+    'The payout is within the deployed wei cap and the relay is bound to the treasury.',
+    'The deployed cap, treasury or recipient differs from the requested policy.');
+    if (checks.some(check=>check.status === 'blocked')) return result('skipped');
+
+    checkpoint = 'RuntimeRBAC permissions';
+    const executionHandler = GS.REQUEST_AND_APPROVE_EXECUTION_SELECTOR;
+    const counterpartRole = review ? ownerRole : submitterRole;
+    const [agentMember, agentGrants, counterpartMember, counterpartGrants] = await Promise.all([
+      client.readContract({...asAgent,functionName:'hasRole',args:[roleHash,config.agent]}) as Promise<boolean>,
+      client.readContract({...asAgent,functionName:'getActiveRolePermissions',args:[roleHash]}) as Promise<Permission[]>,
+      wallet ? client.readContract({...asAgent,functionName:'hasRole',args:[counterpartRole,wallet]}) as Promise<boolean> : false,
+      client.readContract({...asAgent,functionName:'getActiveRolePermissions',args:[counterpartRole]}) as Promise<Permission[]>,
+    ]);
+    record('RuntimeRBAC agent',agentMember && (review
+      ? grant(agentGrants,TxAction.EXECUTE_TIME_DELAY_REQUEST,GS.EXECUTE_WITH_TIMELOCK_SELECTOR)
+      : grant(agentGrants,TxAction.SIGN_META_REQUEST_AND_APPROVE,executionHandler)),
+    review ? 'The agent may queue a timelocked request.' : 'The restricted agent may sign the payout.',
+    'The agent lacks the permissions for this route.');
+    record(review ? 'SecureOwnable reviewer' : 'RuntimeRBAC submitter',counterpartMember && (review
+      ? grant(counterpartGrants,TxAction.EXECUTE_TIME_DELAY_APPROVE,GS.APPROVE_TIMELOCK_EXECUTION_SELECTOR)
+      : grant(counterpartGrants,TxAction.EXECUTE_META_REQUEST_AND_APPROVE,executionHandler)),
+    review ? 'The owner has permission to approve after release.' : 'The restricted submitter may broadcast the signed payout.',
+    'The configured reviewer or submitter lacks the permissions for this route.');
+    if (checks.some(check=>check.status === 'blocked')) return result('skipped');
+
+    checkpoint = 'Treasury funds and payout simulation';
+    const balance = await client.getBalance({address:payload.account,blockNumber});
+    record('Treasury funds',balance >= value,'The treasury can cover the requested value.','The treasury balance is below the payout amount.');
+    if (balance < value) return result('skipped');
+    await Promise.all([
+      ...(review ? [client.simulateContract({...asAgent,functionName:'executeWithTimeLock',args:delayArgs(payload)})] : []),
+      client.simulateContract({...relay,functionName:'pay',value,account:payload.account}),
+    ]);
+    record('Payout simulation',true,review
+      ? 'The review request and treasury-to-recipient call passed read-only simulation.'
+      : 'The treasury-to-recipient call passed read-only simulation. The worker checks the signed transaction before broadcast.','');
+    return result('passed');
+  } catch (error) {
+    const reverted = checkpoint === 'Treasury funds and payout simulation' && error instanceof Error && /revert/i.test(error.message);
+    checks.push({label:checkpoint,status:reverted?'blocked':'unavailable',
+      detail:reverted ? 'The contract reverted in read-only simulation.' : 'The Base Sepolia RPC could not verify this step.'});
+    return result(reverted ? 'reverted' : 'unavailable');
+  }
+}
+
+export async function evaluate(config: Settings, payload: Payload, providerAvailable: boolean):
+  Promise<Pick<Result, 'verdict'|'simulation'|'reasons'|'action'|'particle'>> {
+  const {simulation,...particle} = await particlePreflight(config,payload);
+  const reasons = particle.checks.filter(check=>check.status !== 'passed').map(check=>check.detail);
+  let verdict: Verdict = 'blocked';
   if (!providerAvailable) reasons.push('The required paid market observation or its payment could not be confirmed.');
   if (simulation === 'passed' && providerAvailable) {
-    verdict = config.reviewAbove && value > BigInt(config.reviewAbove) ? 'review' : 'cleared';
-    reasons.push(verdict === 'review' ? 'Native value exceeds the broker’s review threshold.' : 'The guarded request and payout simulated successfully, and the paid market observation was received.');
+    verdict = particle.route === 'review' ? 'review' : 'cleared';
+    reasons.push(verdict === 'review' ? 'Native value exceeds the broker’s review threshold.' : 'ParticleCS permissions and payout simulation passed, and the paid market observation was received.');
   }
-  return {verdict, simulation, reasons, action:describe(payload.calldata)};
+  return {verdict, simulation, reasons, particle, action:describe(payload.calldata)};
+}
+
+export async function rejectedPayoutReceipt(config:Settings,payload:Payload,hash:Hex) {
+  if (!config.rpc || !config.submitter || !config.agent || payload.calldata !== relaySelector) return null;
+  const client = chainClient(config.rpc);
+  await assertChain(client);
+  let receipt, transaction;
+  try {
+    [receipt,transaction] = await Promise.all([
+      client.getTransactionReceipt({hash}),client.getTransaction({hash}),
+    ]);
+  } catch(error) {
+    if (error instanceof TransactionNotFoundError || error instanceof TransactionReceiptNotFoundError) return null;
+    throw error;
+  }
+  if (receipt.status !== 'reverted' || receipt.to?.toLowerCase() !== payload.account ||
+      transaction.from.toLowerCase() !== config.submitter || transaction.value !== 0n) return null;
+  let decoded;
+  try { decoded = decodeFunctionData({abi:accountAbi,data:transaction.input}); }
+  catch { return null; }
+  if (decoded.functionName !== 'requestAndApproveExecution') return null;
+  const [meta] = decoded.args as readonly [{
+    params:{signer:Address}; txRecord:{params:{requester:Address;target:Address;value:bigint;executionSelector:Hex;executionParams:Hex}};
+  }];
+  const call = meta.txRecord.params;
+  if (meta.params.signer.toLowerCase() !== config.agent || call.requester.toLowerCase() !== config.agent ||
+      call.target.toLowerCase() !== payload.target || call.value !== BigInt(payload.value) ||
+      call.executionSelector !== relaySelector || call.executionParams !== '0x') return null;
+  return {status:'reverted',hash,link:basescan+'/tx/'+hash,block:receipt.blockNumber.toString()};
 }
 
 export async function treasuryPolicy(config: Settings) {
@@ -102,11 +189,9 @@ export async function treasuryPolicy(config: Settings) {
   // Query the selector allowlist directly from the account.
   const allowedTargets = await client.readContract({...asAgent, functionName:'getFunctionWhitelistTargets', args:[relaySelector]}) as Address[];
   const permission = await client.readContract({...asOwner, functionName:'getActiveRolePermissions',
-    args:[keccak256(toBytes('OWNER_ROLE'))]}) as {functionSelector:Hex;grantedActionsBitmap:number}[];
-  const can = (selector:Hex, action:number) =>
-    permission.some(item => item.functionSelector === selector && (item.grantedActionsBitmap & 1 << action) !== 0);
-  const canApprove = can(relaySelector,TxAction.EXECUTE_TIME_DELAY_APPROVE) && can(GS.APPROVE_TIMELOCK_EXECUTION_SELECTOR,TxAction.EXECUTE_TIME_DELAY_APPROVE);
-  const canReject = can(relaySelector,TxAction.EXECUTE_TIME_DELAY_CANCEL) && can(GS.CANCEL_TIMELOCK_EXECUTION_SELECTOR,TxAction.EXECUTE_TIME_DELAY_CANCEL);
+    args:[ownerRole]}) as Permission[];
+  const canApprove = grant(permission,TxAction.EXECUTE_TIME_DELAY_APPROVE,GS.APPROVE_TIMELOCK_EXECUTION_SELECTOR);
+  const canReject = grant(permission,TxAction.EXECUTE_TIME_DELAY_CANCEL,GS.CANCEL_TIMELOCK_EXECUTION_SELECTOR);
   return {address, owner, agent:config.agent, role:roleName, agentAuthorized:member, cap:cap.toString(),
     target:config.target, recipient, allowedTargets, timeLockSeconds:timeLock.toString(), pending, canApprove, canReject};
 }

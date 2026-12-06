@@ -8,8 +8,10 @@ import { generatePrivateKey, privateKeyToAccount } from 'viem/accounts';
 import { createWalletClient, http, parseEther, type Hex } from 'viem';
 import { baseSepolia } from 'viem/chains';
 import { signClearance } from '../api/clearance.js';
+import { settings } from '../api/config.js';
 import { relaySelector, transactionDigest, type Payload, type Result } from '../api/model.js';
 import { ScanStore } from '../api/store.js';
+import { particlePreflight, rejectedPayoutReceipt } from '../api/treasury.js';
 
 const url = new URL(process.argv[2] ?? 'http://127.0.0.1:18545');
 if (url.hostname !== '127.0.0.1' && url.hostname !== 'localhost') throw new Error('Use an isolated local Anvil fork');
@@ -55,9 +57,22 @@ try {
   env.TREASURY_TARGET = target;
   const wallet = createWalletClient({chain:baseSepolia,transport:http(url.href),account:owner});
   await wallet.sendTransaction({to:treasury,value:parseEther('0.01')});
+  const config = {...settings(),rpc:url.href,treasury,target,cap:'10000',reviewAbove:'1000',
+    agent:agent.address.toLowerCase() as Hex,submitter:submitter.address.toLowerCase() as Hex,
+    owner:owner.address.toLowerCase() as Hex,recipient:recipient.address.toLowerCase() as Hex};
+  const payout: Payload = {chainId:84532,account:treasury,target,calldata:relaySelector,value:'123'};
+  const substituted = {...payout,target:denied.address.toLowerCase() as Hex};
+  for (const [input,route] of [[payout,'automatic'],[{...payout,value:'1111'},'review'],[substituted,'blocked']] as const) {
+    const preflight = await particlePreflight(config,input);
+    assert.equal(preflight.route,route,JSON.stringify(preflight.checks));
+  }
   const agentKeys = {EVM_AGENT_KEY:keys[2], EVM_SUBMITTER_KEY:keys[3]};
   run('treasury',['allowed-demo','123'],agentKeys);
-  run('treasury',['rejected-demo','123'],agentKeys);
+  const rejection = run('treasury',['rejected-demo','123'],agentKeys);
+  const rejectionHash = rejection.match(/Demo transaction: local-fork:(0x[0-9a-f]{64})/)?.[1] as Hex;
+  assert.ok(rejectionHash);
+  assert.equal((await rejectedPayoutReceipt(config,substituted,rejectionHash))?.status,'reverted');
+  assert.equal(await rejectedPayoutReceipt(config,{...substituted,value:'124'},rejectionHash),null);
   run('treasury',['over-cap-demo','10001'],agentKeys);
   const review = run('treasury',['review-demo','1111'],agentKeys);
   const reviewId = review.match(/"reviewId": "(\d+)"/)?.[1];

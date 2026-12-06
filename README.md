@@ -29,6 +29,12 @@ For Compose, mount broker secret files at `secrets/broker/` and give the API use
 
 For hosting, place the web service behind your TLS reverse proxy and map a public domain such as `https://veto402.example` to it. Preserve `PAYMENT-REQUIRED`, `PAYMENT-SIGNATURE`, `PAYMENT-RESPONSE`, HTTP status codes, and `Idempotency-Key`. Give customers the hosted dashboard URL or the HTTPS API base ending in `/api`. Keep the API internal and use one API replica with the SQLite volume.
 
+## Vendor payment demo
+
+Open [Demo](http://localhost:8088/demo) and choose a hosting bill. The browser walkthrough uses example funds. Follow the payment to veto402, the data purchase and network costs, the timestamped audit record, the broker’s margin, and the separate supplier payout. The three bills demonstrate routine payment, delayed owner approval, and a blocked payment to an unfamiliar address. The large bill lets you advance the example clock through the waiting period.
+
+At **Decide to pay**, expand **Try a live rules check on Base Sepolia** to query the deployed ParticleCS contracts. The check uses that account’s own amounts and rules. It reads and simulates the payout without signing or sending a transaction. The real paid scan and worker commands are covered below.
+
 ## Hedera workflow
 
 1. Fund a Hedera Testnet ECDSA broker account and set `BROKER_HEDERA_ACCOUNT` plus the corresponding key. Record the account funding outside revenue. Create a submit-key protected topic with `npm run hedera -- topic` and set `HCS_TOPIC_ID`.
@@ -99,7 +105,20 @@ docker compose start api
 | Hedera facilitator and provider | Blocky402 advertised v2 exact payments on `hedera:testnet`. The independent OnchainRouter endpoint returned a live unpaid HBAR quote. Tests exercised signed x402 payloads with a local facilitator double. |
 | Public Bloxchain catalog | All six catalog contracts returned deployed bytecode on Base Sepolia. [Factory](https://sepolia.basescan.org/address/0xd0B7fb73518a6F02A06213c909EcB9F410C48Da8) · [BasicAccount implementation](https://sepolia.basescan.org/address/0xcD82b509a099B69e612eBC8c20bBe9f900b17402) |
 | Governed treasury execution | Local Base Sepolia fork deployed from the official factory and exercised configuration, successful payout, mined allowlist revert, inner cap failure, and delayed review. The recipient received 123 wei from the direct payout, 1,111 wei after review, and exactly 7 wei from a clearance worker run repeated with the same scan. |
-| Public paid run and treasury receipts | Pending a funded Hedera broker, funded Base Sepolia signing wallets, an independent payer, and a publicly hosted broker URL. No external revenue, provider expense, HCS record, project-specific BaseScan receipt, or net demo margin has been measured. |
+| Public treasury policy | The deployed Base Sepolia BasicAccount exposes the authorized agent, allowlisted payout contract, 10,000 wei cap, and 86,400-second timelock. [Treasury](https://sepolia.basescan.org/address/0x2440843d6188071c2ef4fd72251be865cc84bc52) · [Payout contract](https://sepolia.basescan.org/address/0x122ea7ffef8e621a47f8de54faca0e2042e06765) |
+| Public Hedera settlement | The funded [broker account](https://hashscan.io/testnet/account/0.0.11732002) and active [HCS topic](https://hashscan.io/testnet/topic/0.0.11748965) were verified. The current scan awaits the independent payer. Its incoming transfer, provider expense, HCS entries, and net margin are pending. |
+
+### Local paid scan handoff
+
+On 5 December 2026, `docker compose up --build --wait` brought both services to healthy. The dashboard's approved address example quoted **0.25 HBAR** for a **1,000 wei** payout. OnchainRouter's unpaid quote was **0.10 HBAR**. After the treasury was funded, its Base Sepolia balance was **0.04 test ETH**, and both the guarded request and payout passed read-only simulation.
+
+The independent payer runs the command from **Copy payment command** on the machine hosting the broker when it uses `localhost`, with their own Hedera Testnet credentials. The command returns a private check reference. Open it with **Track a check** or visit `http://localhost:8088/scan/<reference>`. Wait for the customer transfer and provider cost to show as confirmed and look under **Costs, check details and receipts** for the margin and HashScan links. The copied command and private check reference stay out of committed documentation.
+
+Run this from the repository to verify settlement evidence through the Compose network after the scan has reconciled:
+
+```sh
+docker compose run --rm tools dist/scripts/verify.js scan http://web:8080 SCAN_REFERENCE
+```
 
 To reproduce the local fork checks, run the following with Docker and Node. The script creates throwaway keys, asserts it is connected to a loopback Anvil fork, funds only the fork, and advances its clock for direct review. The final worker check injects a local clearance fixture to exercise authenticated submission and retries without testnet HBAR.
 
