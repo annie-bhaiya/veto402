@@ -29,4 +29,4 @@ The deadline listed by ETHGlobal is **6 December 2026 at 12:00 p.m. EST (10:30 p
 
 ## AI tool disclosure draft
 
-Codex assisted with the Bloxchain integration and verification in `api/treasury.ts` and `scripts/`, the frontend in `web/src/`, and project documentation. The builder directed the product workflow and demo revisions, configured and funded the testnet accounts, and supplied the submission requirements. Confirm other team contributions and any other AI use before submitting this disclosure.
+Codex assisted with the Bloxchain integration and verification in `api/treasury.ts` and `scripts/`, the frontend in `web/src/`, and project documentation. I directed the product workflow and demo revisions, configured and funded the testnet accounts, and supplied the submission requirements.
