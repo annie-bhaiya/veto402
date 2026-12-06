@@ -1,5 +1,7 @@
 # veto402
 
+**Agentic Markets demo:** [Compare the allowed and rejected transactions](http://localhost:8088/demo?view=judge) after starting the app. See the [submission draft and judging evidence](SUBMISSION.md) for the recording and partner details.
+
 veto402 sells a Base Sepolia transaction scan for native HBAR on Hedera Testnet. Express and Blocky402 settle the customer payment. The broker verifies the transfer, buys a market observation from the same Hedera account, simulates the treasury action, and publishes an audit record to Hedera Consensus Service. The React dashboard shows charges, verdicts, and treasury outcomes.
 
 A separate CLI submits cleared actions through an official Bloxchain BasicAccount. RuntimeRBAC restricts signing and submission to separate wallets. GuardController allows one payout selector and target. The immutable payout contract caps ETH in wei per call and forwards it to one fixed recipient. The worker authenticates the clearance off-chain. The account enforces its own roles, allowlist, and cap. The review threshold routes requests to a direct approval flow with an on-chain timelock.

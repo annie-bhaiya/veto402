@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { preflight, verifyPayout, type DemoConfig, type Particle, type PayoutProof } from './demo-api';
+import { JudgeView } from './judge';
 import './demo.css';
 
 const scenarios = {
@@ -147,7 +148,10 @@ function TestnetRules({config,scenario}: {config:DemoConfig|null;scenario:Scenar
 }
 
 export function DemoPage({config}: {config:DemoConfig|null}) {
-  return new URLSearchParams(location.search).get('view')==='on-chain' ? <OnChainDemo recording={config?.recording}/> : <Walkthrough config={config}/>;
+  const view=new URLSearchParams(location.search).get('view');
+  if (view==='judge') return <JudgeView config={config}/>;
+  if (view==='on-chain') return <OnChainDemo recording={config?.recording}/>;
+  return <Walkthrough config={config}/>;
 }
 
 function Walkthrough({config}: {config:DemoConfig|null}) {
@@ -181,6 +185,7 @@ function Walkthrough({config}: {config:DemoConfig|null}) {
     <header className="workflow-heading">
       <div><h1>From bill to payment</h1><p>See how a team checks a supplier’s bill, what the check costs, and when money leaves the team’s account.</p></div>
       <div className="recording-entry"><p className="workflow-sample">Interactive example · No money is sent</p>
+        <a className="primary" href="/demo?view=judge">Compare both on-chain outcomes <Arrow/></a>
         <a className="quiet" href="/demo?view=on-chain">Show on-chain receipts <Arrow/></a></div>
     </header>
 

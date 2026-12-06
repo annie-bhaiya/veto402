@@ -4,7 +4,7 @@ export type DemoConfig = {
   agent:string|null; submitter:string|null; reviewer:string|null; recipient:string|null;
   broker:string|null; provider:string|null; topic:string|null; fee:string;
   recording?:{account:string;factory:string;target:string;recipient:string;deniedTarget:string;agent:string;submitter:string;
-    allowed:string;rejected:string;mint:string;guard:string;value:string};
+    allowed:string;rejected:string;mint:string;guard:string;roles:string;value:string};
 };
 export type Payout = {chainId:84532; account:string; target:string; calldata:string; value:string};
 export type Particle = {

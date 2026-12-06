@@ -1,12 +1,26 @@
 node_modules/
 dist/
 web/dist/
+
+# Local configuration, credentials, and private notes
 .env
 .env.*
 !.env.example
+.envrc
+.envrc.local
 secrets/
-data/
-*.sqlite*
+/private/
+*.private.md
+*.private.txt
+*.private.json
 *.pem
 *.key
+*.p12
+*.pfx
+*.ppk
+
+# Local state and visual review artifacts
+data/
+*.sqlite*
 .impeccable/review/
+.impeccable/config.local.json

@@ -66,6 +66,18 @@
 .recording-actions .primary { margin: 0; }
 .workflow-ledger .recording-note { color: var(--night-muted); }
 .workflow-result[data-proof="rejected"] { background: #f8e2e4; }
+.judge-status { margin: .8rem 0; }
+.judge-results { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: .7rem; }
+.judge-results section { padding: .8rem .95rem; border-radius: .55rem; background: var(--inset); min-width: 0; }
+.judge-results [data-proof="allowed"] { background: #e2f2d7; }
+.judge-results [data-proof="rejected"] { background: #f8e2e4; }
+.judge-results section > p:last-child { margin-bottom: 0; }
+.judge-lower { margin-top: 1rem; }
+.judge-links { margin-top: .9rem; }
+.judge-lower .next-steps li { border: 0; }
+.judge-lower .next-steps li > span { color: var(--ink); background: var(--accent); }
+.judge-lower .next-steps p { color: var(--night-muted); }
+@media(max-width:560px) { .judge-results { grid-template-columns: 1fr; } }
 @media(max-width:800px) {
   .workflow-layout { grid-template-columns: 1fr; }
   .workflow-chart li { display: grid; align-content: start; gap: .32rem; padding-inline: .34rem; }
