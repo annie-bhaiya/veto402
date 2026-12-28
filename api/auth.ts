@@ -24,14 +24,14 @@ export function installAuth(app:Express,store:ScanStore,operator:string|undefine
     const row=db.prepare('SELECT proof FROM operator_links WHERE user_id=?').get(id);
     return {id,linked:!!row&&matches(String(row.proof),proof(id))};
   }
-  app.get('/auth/config',(_req,res)=>res.json({url,publishableKey}));
+  app.get('/auth/config',(_req,res)=>res.json({url,publishableKey,localPreview:process.env.VETO_LOCAL_PREVIEW==='1'}));
   app.post('/auth/link',async(req,res)=>{
     if(!operator){res.status(503).json({error:'Operator access has not been configured.'});return;}
     const user=await identify(req.get('authorization')??'');
     if(!user){res.status(401).json({error:'Please verify your email and sign in again.'});return;}
     if(!user.linked && req.body?.code!==undefined){
       if(typeof req.body.code!=='string'||!matches(req.body.code,operator)){
-        res.status(403).json({error:'That operator code was not accepted.'});return;
+        res.status(403).json({error:'Check that you copied the entire operator code for this workspace. Ask the administrator if it changed.'});return;
       }
       db.prepare('INSERT OR REPLACE INTO operator_links VALUES(?,?)').run(user.id,proof(user.id));
       user.linked=true;

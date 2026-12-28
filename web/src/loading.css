@@ -1,0 +1,4 @@
+.session-loader{position:fixed;inset:0;display:flex;gap:18px;align-items:center;justify-content:center;flex-direction:column;background:#fffaf4;color:#423d48;font:600 1rem "Instrument Sans",system-ui,sans-serif}
+.session-loader:after{content:"";width:150px;height:4px;border-radius:4px;background:linear-gradient(90deg,#f0e4de 30%,#ff631f 50%,#f0e4de 70%) 0 0/300% 100%;animation:session-loading 1.3s ease-in-out infinite}
+@keyframes session-loading{to{background-position:100% 0}}
+@media(prefers-reduced-motion:reduce){.session-loader:after{animation:none;background:#ff631f}}

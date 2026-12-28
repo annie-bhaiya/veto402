@@ -13,7 +13,7 @@ if(!existsSync(tokenFile))writeFileSync(tokenFile,randomBytes(32).toString('base
 for(const name of ['BROKER_HEDERA_ACCOUNT','BROKER_HEDERA_KEY','BROKER_HEDERA_KEY_FILE','OPERATOR_TOKEN','CLEARANCE_KEY','CLEARANCE_KEY_FILE']){
   delete process.env[name];
 }
-Object.assign(process.env,{VETO_HOST:'127.0.0.1',PORT:'5182',WEB_ROOT:'web/dist',STATE_PATH:'data/local-dashboard.sqlite',
+Object.assign(process.env,{VETO_LOCAL_PREVIEW:'1',VETO_HOST:'127.0.0.1',PORT:'5182',WEB_ROOT:'web/dist',STATE_PATH:'data/local-dashboard.sqlite',
   OPERATOR_TOKEN_FILE:tokenFile});
 console.log('Open http://127.0.0.1:5182/dashboard and link your account with the operator code in '+tokenFile+'. Paid scanning is disabled.');
 // Supabase's default local email confirmation link returns to localhost:3000.

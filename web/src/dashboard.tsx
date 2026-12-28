@@ -11,10 +11,16 @@ const pages={
   developers:['Developers',KeyRound],wallet:['Wallet',WalletCards]
 } as const;
 export type Page=keyof typeof pages;
+const help:Record<Page,string>={
+  overview:'/docs#quickstart',agents:'/docs#quickstart',policies:'/docs#policies',activity:'/docs#submit',
+  developers:'/docs#credentials',treasury:'/docs#submit',wallet:'/docs#wallet',scan:'/docs#preflight'
+};
 type Access={token:string;logout:()=>void};
 export function Dashboard({page,wallet,children}:{page:Page;wallet:Wallet;children:(access:Access)=>ReactNode}){
   const [client,setClient]=useState<SupabaseClient>();
   const [session,setSession]=useState<Session|null>();
+  const [local,setLocal]=useState(false);
+  const [checked,setChecked]=useState('');
   const [linked,setLinked]=useState('');
   const [status,setStatus]=useState('Checking your session…');
   const [error,setError]=useState('');
@@ -28,13 +34,14 @@ export function Dashboard({page,wallet,children}:{page:Page;wallet:Wallet;childr
     sessionStorage.removeItem('veto.operator');
     let active=true;
     let stop=()=>{};
-    fetch('/api/auth/config',{signal:AbortSignal.timeout(10000)}).then(r=>r.json()).then(({url,publishableKey})=>{
+    fetch('/api/auth/config',{signal:AbortSignal.timeout(10000)}).then(r=>r.json()).then(({url,publishableKey,localPreview})=>{
       if(!active)return;
+      setLocal(localPreview===true);
       const auth=createClient(url,publishableKey);
       setClient(auth);
       const {data}=auth.auth.onAuthStateChange((event,current)=>{
         if(!active)return;
-        if(!current){setLinked('');setStatus('');}
+        if(!current){setChecked('');setLinked('');setStatus('');}else if(event==='SIGNED_IN')setStatus('');
         setSession(current);
       });
       stop=()=>data.subscription.unsubscribe();
@@ -52,13 +59,14 @@ export function Dashboard({page,wallet,children}:{page:Page;wallet:Wallet;childr
     if(!token)return;
     let active=true;
     setStatus('Verifying operator access…');setError('');setMessage('');
-    link().then(ok=>{if(active)setLinked(ok?token:'');})
-      .catch(e=>{if(active)setError(e.message);}).finally(()=>{if(active)setStatus('');});
+    link().then(ok=>{if(active){setChecked(token);setLinked(ok?token:'');}})
+      .catch(e=>{if(active){setChecked(token);setLinked('');setError(e.message);}}).finally(()=>{if(active)setStatus('');});
     return ()=>{active=false;};
   },[token,retry]);
   async function logout(){
-    setLinked('');setError('');setMessage('');setMode('signin');
+    setStatus('Signing out…');setLinked('');setError('');setMessage('');setMode('signin');
     const result=await client?.auth.signOut({scope:'local'});
+    setStatus('');
     if(result?.error)setError(result.error.message);
     else setSession(null);
   }
@@ -73,30 +81,43 @@ export function Dashboard({page,wallet,children}:{page:Page;wallet:Wallet;childr
         const email=String(fields.get('email')).trim(),password=String(fields.get('password'));
         const result=mode==='signup'?await client.auth.signUp({email,password,options:{emailRedirectTo:location.origin+'/dashboard'}})
           :await client.auth.signInWithPassword({email,password});
-        if(result.error)throw result.error;
-        if(!result.data.session){setMessage('Check your inbox for the confirmation link, then sign in.');setMode('signin');}
+        if(result.error){
+          if(result.error.code==='email_not_confirmed')throw Error('Open the confirmation email for '+email+' before signing in. Check spam if it is missing.');
+          if(result.error.code==='invalid_credentials')throw Error('Check your email and password. If this is your first visit, choose Create account below.');
+          throw result.error;
+        }
+        if(!result.data.session){setMessage('Open the confirmation email sent to '+email+'. Follow the link, then sign in here. Check your spam folder if it hasn’t arrived.');setMode('signin');}
       }
     }catch(e){setError((e as Error).message);}
     finally{setBusy(false);}
   }
+  if(status||(token&&checked!==token))return <div className="session-loader" role="status" aria-live="polite">
+    <img src="/veto.svg" width="48" height="44" alt="veto402"/><span>{status||'Opening your dashboard…'}</span>
+  </div>;
   if(!token||linked!==token)return <div className="auth-screen">
     <div className="auth-graphic"><Brand/><Art/><p>Keep watch over every agent payment.</p></div>
     <div className="auth-body"><Brand/><div>
       <h1>{token?'Link your account':mode==='signup'?'Create account':'Sign in'}</h1>
-      {status?<p role="status">{status}</p>:<>
-        <p>{token?'Signed in as '+session?.user.email+'. Enter your team’s operator code once to access this treasury.':
-          mode==='signup'?'Verify your email, then link your team’s operator code.':'Access your veto402 dashboard with your email and password.'}</p>
+      <>
+        <p>{token?'Signed in as '+session?.user.email+'. Link this verified email to the treasury once. You can then manage agents, keys and spending limits.':
+          mode==='signup'?'Use your work email. After you confirm it, you’ll need your team’s operator code to open the dashboard.':'Access your veto402 dashboard with your email and password.'}</p>
+        {token&&<div className="code-help" id="code-help">
+          <strong>Where do I get the operator code?</strong>
+          {local?<p>In the veto402 project folder, open <code>data/local-operator.txt</code>. Copy the single line inside and paste it below. The local dashboard creates this file when it starts.</p>:
+            <p>Ask the person who runs this veto402 workspace for its operator code. If you manage the server, use the value of <code>OPERATOR_TOKEN</code> or the contents of the file named by <code>OPERATOR_TOKEN_FILE</code>.</p>}
+          <a href="/docs#access" target="_blank" rel="noreferrer">Access help and troubleshooting</a>
+        </div>}
         {message&&<p role="status" className="notice">{message}</p>}
         {error&&<p role="alert" className="notice error">{error}</p>}
         {!client?<button className="quiet" onClick={()=>location.reload()}>Reload</button>:<form className="scan-form" onSubmit={submit}>
-          {token?<label>Operator code<input name="code" autoComplete="off" type="password" required/></label>:<>
+          {token?<label>Operator code<input name="code" aria-describedby="code-help" autoComplete="off" placeholder="Paste the operator code" type="password" required/></label>:<>
           <label>Email address<input name="email" type="email" autoComplete="email" placeholder="you@company.com" required/></label>
           <label>Password<input name="password" type="password" minLength={mode==='signup'?8:1} placeholder={mode==='signup'?'At least 8 characters':'Your password'} required autoComplete={mode==='signup'?'new-password':'current-password'}/></label></>}
           <button className="solid" disabled={busy}>{busy?'Please wait…':token?'Link account':mode==='signup'?'Create account':'Sign in'}<ArrowRight size={18}/></button>
         </form>}
         <div className="auth-links">{token?<><button onClick={logout}>Sign out</button>{error&&<button onClick={()=>reload(n=>n+1)}>Retry access check</button>}</>:
           <button onClick={()=>{setMessage('');setError('');setMode(mode==='signup'?'signin':'signup');}}>{mode==='signup'?'Already registered? Sign in':'New to veto402? Create account'}</button>}
-          <a href="/docs">Read the docs</a></div>
+          <a href="/docs#access">How dashboard access works</a><a href="/demo">Try the walkthrough without an account</a></div>
       </>}
     </div></div>
   </div>;
@@ -106,7 +127,7 @@ export function Dashboard({page,wallet,children}:{page:Page;wallet:Wallet;childr
         const [label,Icon]=pages[key];
         return <a key={key} href={key==='overview'?'/dashboard':'/dashboard/'+key} aria-current={key===page?'page':undefined}><Icon size={19}/>{label}</a>;
       })}</nav>
-      <a href="/docs"><BookOpen size={18}/>Documentation<ArrowUpRight size={15}/></a>
+      <a href={help[page]}><BookOpen size={18}/>Help for this page<ArrowUpRight size={15}/></a>
       <small>{session.user.email}</small><button onClick={logout}><LogOut size={18}/>Sign out</button>
     </aside>
     <div className="workspace">
