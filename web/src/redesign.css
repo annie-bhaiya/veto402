@@ -175,3 +175,5 @@ input,textarea{border-color:#aaa5ad;caret-color:var(--ink)}
   .workspace main{padding:30px 5%}
   .rail nav{margin:20px 0 auto}
 }
+
+.landing{width:100%}

@@ -117,6 +117,10 @@ function FieldError({id,message}: {id:string;message?:string}) {
 function PageTitle({title,description,children}: {title:string;description:string;children?:ReactNode}) {
   return <header className="page-title"><div><h1>{title}</h1><p>{description}</p></div>{children}</header>;
 }
+function NextSteps({items}:{items:[string,string][]}){
+  return <ol className="next-steps">{items.map(([title,detail],index)=><li key={title}><span>{index+1}</span>
+    <div><strong>{title}</strong><p>{detail}</p></div></li>)}</ol>;
+}
 function RecordDetails({scan}: {scan:RecordData}) {
   const expired = scan.verdict === 'cleared' && !!scan.clearanceExpiresAt
     && Date.parse(scan.clearanceExpiresAt) <= Date.now() && scan.execution === 'unsubmitted';
