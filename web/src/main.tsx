@@ -449,7 +449,9 @@ function App() {
     <header className="topbar"><div className="topbar-inner">
       <a className="brand" href="/"><span><Icon kind="brand" size={19}/></span>veto402</a>
       <nav aria-label="Main navigation">
-        {(['wallet','scan','activity','treasury','demo'] as const).map(page=><a key={page} href={'/'+page} aria-current={page===current?'page':undefined}><Icon kind={page} size={16}/>{navigation[page]}</a>)}
+        {(['wallet','scan','activity','treasury','demo'] as const).map(page=><a key={page} href={'/'+page} aria-current={page===current?'page':undefined}>
+          <Icon kind={page} size={16}/><span className="nav-full">{navigation[page]}</span>
+          <span className="nav-short">{page==='scan'?'Check':page==='demo'?'Demo':navigation[page]}</span></a>)}
       </nav>
       <button className="primary wallet-trigger" onClick={wallet.open}><Icon kind="wallet"/>{wallet.label}</button>{wallet.modal}
     </div></header>

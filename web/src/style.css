@@ -202,8 +202,12 @@ main:focus { outline: none; }
   .wallet-grid { grid-template-columns:minmax(0,1fr); }
   .wallet-grid .side-flow { grid-template-columns:minmax(0,1fr); }
 }
-@media(max-width:520px) {
-  nav { flex-wrap:nowrap; overflow-x:auto; white-space:nowrap; }
-  nav a svg { display:none; }
+.nav-short { display:none; }
+@media(max-width:620px) {
+  nav { justify-content:space-between; }
+  nav a svg,.nav-full { display:none; }
+  .nav-short { display:inline; }
+  .wallet-balance .actions > * { font-size:.85rem; padding-inline:.6rem; }
+  .wallet-balance code { font-size:clamp(.68rem, 3vw, .84rem); }
   .wallet-grid .wallet-modes { gap:.9rem; font-size:.92rem; }
 }

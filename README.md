@@ -8,6 +8,10 @@ For example, a team can let its operations agent handle routine hosting bills. A
 
 ## Get started
 
+Open **Wallet** at `/` or `/wallet` and select a browser wallet. Switch to Base Sepolia when prompted. Use **Receive** to copy your address, **Send** for a personal test ETH transfer, or **Fund treasury** to deposit into the configured team account. Review the destination and amount before confirming in your wallet. The last transfer hash is kept in this tab for receipt tracking.
+
+Personal transfers skip treasury checks. Use **Check payment** for a governed payout and **Treasury** for owner decisions. The Hedera Testnet check fee still uses the payer CLI. Disconnecting in the app clears its wallet selection. Manage site permissions in your wallet.
+
 ### Docker Compose
 
 Install Docker with Compose, then run:
