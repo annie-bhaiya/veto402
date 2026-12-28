@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { Client, PrivateKey, TopicMessageSubmitTransaction, Transaction, TransactionId } from '@hiero-ledger/sdk';
-import {makePayer, type Candidate} from '../sdk/src/payer.js';
+import type {Candidate} from '../sdk/src/payer.js';
 export {makePayer,paymentCandidate} from '../sdk/src/payer.js';
 import { z } from 'zod';
 import { type Receipt } from './model.js';

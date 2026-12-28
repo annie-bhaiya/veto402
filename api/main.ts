@@ -10,7 +10,7 @@ const store = new ScanStore(config.state);
 const {app, broker} = buildApp(config, store);
 const webRoot = process.env.WEB_ROOT;
 const host = webRoot ? serveDashboard(webRoot) : app;
-const server = host.listen(config.port, '0.0.0.0', () => console.log('veto402 listening on port', config.port));
+const server = host.listen(config.port, process.env.VETO_HOST || '0.0.0.0', () => console.log('veto402 listening on port', config.port));
 
 function serveDashboard(directory: string) {
   const root = resolve(directory);

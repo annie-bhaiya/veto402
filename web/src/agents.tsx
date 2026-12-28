@@ -124,7 +124,8 @@ export function Agents({token,developers,lock}:{token:string;developers:boolean;
       {developers?<aside className="panel quote"><div className="panel-head"><h2>Node.js SDK</h2>
         <button className="quiet" onClick={()=>copy(snippet)}>{copied==='code'?'Copied':'Copy code'}</button></div>
         <p>From the veto402 repository, build and install locally with Node 24.</p>
-        <pre>npm --prefix sdk run build{'\n'}npm install ./sdk</pre>
+        <pre>npm run build:sdk{'\n'}npm pack ./sdk</pre>
+        <p>Install the generated .tgz in your agent project with npm install.</p>
         <p>Verify the key and simulate a 1 wei payout for free.</p><pre>{snippet}</pre>
         <p>Paid scans require a separate Hedera Testnet payer. See sdk/README.md for setup.</p></aside>:
       <aside className="panel context-panel"><h2>Connect an agent</h2>

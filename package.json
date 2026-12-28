@@ -3,6 +3,8 @@
   "version": "1.0.0",
   "description": "",
   "scripts": {
+    "dashboard:local": "npm run build && node scripts/local-dashboard.mjs",
+    "build:sdk": "npm --prefix sdk run build",
     "test": "npm run build:api && node --test dist/tests/*.test.js",
     "build": "tsc -p tsconfig.json && vite build web",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p web/tsconfig.json",
