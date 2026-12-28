@@ -11,7 +11,7 @@ import { quotePayout, type DemoConfig as Config } from './demo-api';
 type Payload = {chainId:84532; account:string; target:string; calldata:string; value:string};
 type Receipt = {id:string; amount:string};
 type RecordData = {
-  id:string; agentId?:string; payload:Payload; digest:string; verdict:string|null; execution:string; createdAt:string;
+  id:string; agentId?:string; queuedAt?:string; queueError?:string; payload:Payload; digest:string; verdict:string|null; execution:string; createdAt:string;
   paymentStatus:string; providerStatus:string; auditStatus:string; reviewId:string|null;
   incoming:Receipt|null; outgoing:Receipt|null; knownFees:string; margin:string|null;
   clearanceExpiresAt:string|null;
@@ -28,6 +28,7 @@ import {useWallet, WalletPage, type Wallet} from './wallet';
 function Icon({kind, size=18}: {kind:string; size?:number}) {
   const paths:Record<string,ReactNode> = {
     agents:<><rect x="4" y="6" width="16" height="14" rx="3"/><path d="M12 3v3M9 11v2m6-2v2M9 16h6"/></>,
+    policies:<><path d="M3 7h8m4 0h6M3 17h3m4 0h11"/><circle cx="13" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></>,
     developers:<path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/>,
     wallet:<><rect x="3" y="6" width="18" height="14" rx="2"/><path d="M4 6l13-3v3m4 5h-6v4h6"/></>,
     brand:<><path d="M3 5h5l4 11 4-11h5"/><path d="M7 19h10M12 3v4"/></>,
@@ -123,6 +124,7 @@ function RecordDetails({scan}: {scan:RecordData}) {
   return <div className="details">
     <div className="result-badges"><div><small>Payment check</small><Pill>{scan.verdict ?? 'pending'}</Pill></div>
       <div><small>Supplier payment</small><Pill>{scan.execution}</Pill></div></div>
+    {scan.queuedAt&&scan.execution==='unsubmitted'&&<Notice error={!!scan.queueError}>{scan.queueError??'Queued for the treasury worker.'}</Notice>}
     {expired && <Notice error>The check expired before the payment was sent. Run a new check to continue.</Notice>}
     {scan.verdict==='blocked' && <Notice>{scan.result?.reasons[0]??'The payment did not pass the checks.'}</Notice>}
     {scan.execution === 'awaiting review' && <p>The owner can review this payment in <a href="/treasury">Treasury</a>.</p>}
@@ -307,8 +309,8 @@ function ScanPage({config, reference}: {config:Config|null;reference?:string}) {
     </div>
   </>;
 }
-function OperatorPage({view,selector,wallet}: {wallet:Wallet;view:'activity'|'treasury'|'agents'|'developers';selector?:string}) {
-  const registry=view==='agents'||view==='developers';
+function OperatorPage({view,selector,wallet}: {wallet:Wallet;view:'activity'|'treasury'|'agents'|'developers'|'policies';selector?:string}) {
+  const registry=view==='policies'||view==='agents'||view==='developers';
   const [token,setToken] = useState(()=>sessionStorage.getItem('veto.operator') ?? '');
   const [input,setInput] = useState('');
   const [activity,setActivity] = useState<RecordData[]>([]);
@@ -367,11 +369,11 @@ function OperatorPage({view,selector,wallet}: {wallet:Wallet;view:'activity'|'tr
     } catch(problem) {setWalletError((problem as Error).message);}
     finally{setSigning(false);}
   }
-  if(registry&&token)return <Agents developers={view==='developers'} token={token} lock={()=>{
+  if(registry&&token)return <Agents policies={view==='policies'} developers={view==='developers'} token={token} lock={()=>{
     sessionStorage.removeItem('veto.operator');setToken('');setError('Enter your operator access code to unlock this view.');
   }}/>;
   return <>
-    <PageTitle title={registry?(view==='agents'?'AI agents':'Developer API keys'):view === 'activity' ? 'Payment activity' : 'Treasury'} description={registry?"Manage agent access to payment checks on Base Sepolia.":view === 'activity' ?
+    <PageTitle title={registry?(view==='policies'?'Agent policies':view==='agents'?'AI agents':'Developer API keys'):view === 'activity' ? 'Payment activity' : 'Treasury'} description={registry?"Manage agent access to payment checks on Base Sepolia.":view === 'activity' ?
       'Follow paid checks from the customer’s fee to the supplier’s payment.' : 'See the rules on the team’s payment account and review payments waiting for the owner.'}>
       {token && <div className="actions"><button className="quiet" onClick={refresh} disabled={loading}>Refresh</button>
         <button className="quiet" onClick={()=>{requestRef.current?.abort();sessionStorage.removeItem('veto.operator');setToken('');setLoaded(false);setLoading(false);setError('');setActivity([]);setPolicy(null);setTx('');setWalletError('');}}><Icon kind="lock"/> Lock this view</button></div>}</PageTitle>
@@ -443,13 +445,13 @@ function OperatorPage({view,selector,wallet}: {wallet:Wallet;view:'activity'|'tr
 function App() {
   const wallet=useWallet();
   const route = location.pathname.split('/');
-  const current = !route[1] ? 'agents' : route[1]==='agents'||route[1]==='developers'||route[1]==='wallet'|| route[1] === 'activity' || route[1] === 'treasury' || route[1] === 'demo' ? route[1] : 'scan';
+  const current = !route[1] ? 'agents' : route[1]==='policies'||route[1]==='agents'||route[1]==='developers'||route[1]==='wallet'|| route[1] === 'activity' || route[1] === 'treasury' || route[1] === 'demo' ? route[1] : 'scan';
   const [config,setConfig] = useState<Config|null>(null);
   const [settingsFailed,setSettingsFailed] = useState(false);
   const [settingsRetry,setSettingsRetry] = useState(0);
   const demoView=new URLSearchParams(location.search).get('view');
   const needsSettings=(current==='scan'&&!route[2])||(current==='demo'&&(demoView==='judge'||demoView==='on-chain'));
-  const navigation = {agents:'Agents',developers:'Developers',wallet:'Wallet',scan:'Check payment',activity:'Activity',treasury:'Treasury',demo:'Walkthrough'};
+  const navigation = {agents:'Agents',policies:'Policies',developers:'Developers',wallet:'Wallet',scan:'Check payment',activity:'Activity',treasury:'Treasury',demo:'Walkthrough'};
   useEffect(()=>{
     const request=new AbortController();
     get<Config>('/config',undefined,request.signal).then(setConfig).catch(()=>{if(!request.signal.aborted)setSettingsFailed(true);});
@@ -461,7 +463,7 @@ function App() {
     <header className="topbar"><div className="topbar-inner">
       <a className="brand" href="/"><span><Icon kind="brand" size={19}/></span>veto402</a>
       <nav aria-label="Main navigation">
-        {(['agents','developers','scan','activity','treasury','wallet','demo'] as const).map(page=><a key={page} href={'/'+page} aria-current={page===current?'page':undefined}>
+        {(['agents','policies','developers','scan','activity','treasury','wallet','demo'] as const).map(page=><a key={page} href={'/'+page} aria-current={page===current?'page':undefined}>
           <Icon kind={page} size={16}/><span className="nav-full">{navigation[page]}</span>
           <span className="nav-short">{page==='scan'?'Check':page==='demo'?'Demo':navigation[page]}</span></a>)}
       </nav>

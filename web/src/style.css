@@ -231,3 +231,7 @@ main:focus { outline: none; }
   nav { display:grid; grid-template-columns:repeat(4,1fr); }
   nav a { justify-content:center; padding-inline:.1rem; }
 }
+
+.automation-toggle { display:flex; align-items:center; gap:.7rem; }
+.automation-toggle input { width:1.25rem; height:1.25rem; min-height:0; accent-color:var(--ink); }
+@media(min-width:1161px){ nav a {padding-inline:.45rem;} }
