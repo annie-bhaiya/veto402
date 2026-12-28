@@ -9,11 +9,11 @@ export async function identity(provider:Provider) {
   const chain=String(await provider.request({method:'eth_chainId'})).toLowerCase();
   return {address:accounts[0]?.toLowerCase()??'',chain};
 }
-export async function submit(provider:Provider,from:string,to:string,fields:{value:string}|{data:string}) {
-  const tx={from,to,...fields,chainId};
+export async function submit(provider:Provider,from:string,to:string,fields:{value:string}|{data:string},expected:string=chainId) {
+  const tx={from,to,...fields,chainId:expected};
   async function check(){
     const current=await identity(provider);
-    if(current.address!==from || current.chain!==chainId) throw Error('Account or network changed. Review the transaction again.');
+    if(current.address!==from || current.chain!==expected) throw Error('Account or network changed. Review the transaction again.');
   }
   await check();
   await provider.request({method:'eth_call',params:[tx,'latest']});
