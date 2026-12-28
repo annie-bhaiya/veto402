@@ -6,6 +6,10 @@ veto402 helps teams give software agents permission to pay suppliers within limi
 
 For example, a team can let its operations agent handle routine hosting bills. A bill with an unapproved destination is blocked on-chain. A larger bill can be held for the treasury owner to approve after a waiting period.
 
+## Agent policies and automation
+
+Use **Policies** to set per-agent payment limits, 24-hour budgets and owner review thresholds. The [automation and MCP guide](AUTOMATION.md) covers the optional signing worker and connecting an AI agent over stdio. Automation starts disabled.
+
 ## Get started
 
 Open **Agents** at `/` or `/agents` with the operator code. Register a name, select **Manage keys**, and create a server key under **Developers**. Save its value immediately. To rotate, create and test a replacement before revoking the old key. For SDK setup and payment examples see [the Node.js SDK guide](sdk/README.md).

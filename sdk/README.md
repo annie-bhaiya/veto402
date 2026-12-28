@@ -1,6 +1,6 @@
 # @veto402/sdk
 
-Use Node 24 on your agent server. From the veto402 repository, run `npm ci`, then `npm pack ./sdk`. Install the resulting archive in your application with `npm install /path/to/veto402-sdk-0.1.0.tgz`. This package is distributed locally.
+Use Node 24 on your agent server. From the veto402 repository, run `npm ci`, then `npm pack ./sdk`. Install the resulting archive in your application with `npm install /path/to/veto402-sdk-0.2.0.tgz`. This package is distributed locally.
 
 ## First connection
 
@@ -48,6 +48,23 @@ console.log(decision.verdict, decision.auditStatus, decision.execution);
 ```
 
 Use `getScan(id)` for a single read. Resume polling after a timeout. A `VetoError` includes an HTTP status and may include a scan ID. When a settlement response includes an ID, check it before retrying. Fail closed on unavailable checks. The treasury worker separately validates the exact payload, audit, expiry and verdict before execution or an owner review request. A cleared verdict alone does not imply settlement.
+
+## Requesting execution
+
+An operator must enable automation for this agent and run the separate treasury worker. A paid check alone never submits a payment. Verify the proposal, configured supplier and amount before requesting execution. Use the same credential that paid for the check. A review verdict queues a timelocked request requiring the owner. A cleared verdict can move test ETH.
+
+```js
+const current = await paid.getScan(scan.id);
+if (current.auditStatus === 'published' &&
+    ['cleared', 'review'].includes(current.verdict) &&
+    current.digest === scan.digest &&
+    Date.parse(current.clearanceExpiresAt) > Date.now() + 20000) {
+  const job = await paid.requestExecution(current.id, current.digest);
+  console.log(job.queuedAt, job.execution, job.queueError);
+}
+```
+
+The endpoint is `POST /developer/executions/:id` with JSON containing the exact digest. Repeating the same request returns the existing job. Poll getScan for the final status, queueError, reviewId and links. If the verdict appears before audit publication, poll for the audit first. An expired clearance or updated policy requires a new check. Use the policy returned by me() to inspect the payment maximum, 24-hour budget, reserved usage and fixed recipient.
 
 ## Access and rotation
 
