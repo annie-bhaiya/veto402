@@ -4,7 +4,7 @@ Use Node 24 on your agent server. From the veto402 repository, run `npm ci`, the
 
 ## First connection
 
-Open **Agents** with the deployment's operator code, register a name and choose **Manage keys**. Issue one key per environment. Store it in a server secret manager as `VETO_API_KEY`. Keep secrets out of frontend code, agent prompts and logs. An API key authenticates one software agent. It grants no signing permission.
+Open **Agents** after signing in to the dashboard and linking the deployment's operator code, register a name and choose **Manage keys**. Issue one key per environment. Store it in a server secret manager as `VETO_API_KEY`. Keep secrets out of frontend code, agent prompts and logs. An API key authenticates one software agent. It grants no signing permission.
 
 Use the dashboard origin plus `/api` as `VETO_BASE_URL`. Local development uses `http://127.0.0.1:5182/api`. A direct Express API without a dashboard uses its origin without the suffix.
 
@@ -70,7 +70,7 @@ The endpoint is `POST /developer/executions/:id` with JSON containing the exact 
 
 - `GET /developer/me` returns the authenticated identity and configured payout defaults.
 - `POST /developer/preflight` accepts a payout. `POST /scan` uses the same body and an Idempotency-Key, then the Hedera x402 exchange.
-- `GET /scans/:id` for agent scans requires a key belonging to the same agent or the operator token.
+- `GET /scans/:id` for agent scans requires a key belonging to the same agent or a linked operator session.
 - Create a replacement key, switch the backend, verify `me()`, then revoke the old key. Pausing disables all agent keys until resumed. Revoked keys remain revoked. Previously accepted jobs can finish.
 - Existing unauthenticated x402 clients can still purchase independent public scans. They cannot reuse an agent's identity or view its private scans.
 

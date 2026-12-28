@@ -8,7 +8,7 @@ import { asset, network, payloadSchema, relaySelector, transactionLink } from '.
 const [task,origin='http://localhost:8088',id] = process.argv.slice(2);
 if (task === 'smoke') {
   const config = await (await fetch(origin+'/api/config')).json();
-  for (const path of ['/api/health','/api/ready','/','/activity','/treasury','/scan/' + 'x'.repeat(32)]) {
+  for (const path of ['/api/health','/api/ready','/api/auth/config','/','/docs','/dashboard','/dashboard/agents','/activity','/treasury','/scan/' + 'x'.repeat(32)]) {
     const result = await fetch(origin+path,{signal:AbortSignal.timeout(10000)});
     assert.equal(result.status,200,path);
     if (!path.startsWith('/api')) assert.match(await result.text(),/<title>veto402/);

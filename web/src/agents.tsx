@@ -99,7 +99,7 @@ export function Agents({token,developers,policies,lock}:{policies:boolean;token:
               await request('agents/'+agent.id+'/policy','PUT',draft);
               setNotice('Policy saved for '+agent.name+'. Run new checks before submitting payments.');
             })}/>:<>
-          {agent.active?form:<p className="notice">All keys are paused. <a href="/agents">Resume the agent</a> to restore access.</p>}
+          {agent.active?form:<p className="notice">All keys are paused. <a href="/dashboard/agents">Resume the agent</a> to restore access.</p>}
           {secret&&<div className="notice reveal" role="status"><strong>Save this key now</strong>
             <p>It appears only once. Store it as VETO_API_KEY on your server.</p><code>{secret}</code>
             <div className="actions"><button className="primary" onClick={()=>copy(secret)}>{copied==='key'?'Copied':'Copy key'}</button>
@@ -115,12 +115,12 @@ export function Agents({token,developers,policies,lock}:{policies:boolean;token:
               })}>Confirm revoke</button><button className="quiet" onClick={()=>setConfirm('')}>Cancel</button></div></div>:
               <button className="quiet danger" disabled={busy||!!secret} onClick={()=>setConfirm(key.id)}>Revoke</button>)}
           </article>)}
-        </>}</>:<p><a href="/agents">Register an agent</a> to get started.</p>:
+        </>}</>:<p><a href="/dashboard/agents">Register an agent</a> to get started.</p>:
         <>{form}
           {!agent&&<div className="empty"><h3>No agents yet</h3><p>Give your first agent a recognizable name, then issue its API key.</p></div>}
           {data.agents.map(a=><article key={a.id} className="agent-row">
             <div><h3>{a.name}</h3><code>{a.id}</code><small>{a.active?'Active':'Paused'} · {data.keys.filter(k=>k.agentId===a.id&&!k.revokedAt).length} unrevoked keys</small></div>
-            <div className="actions"><a className="quiet" href={'/developers?agent='+a.id}>Manage keys</a><a className="quiet" href={'/policies?agent='+a.id}>Policy</a>
+            <div className="actions"><a className="quiet" href={'/dashboard/developers?agent='+a.id}>Manage keys</a><a className="quiet" href={'/dashboard/policies?agent='+a.id}>Policy</a>
               <button className="quiet" disabled={busy} onClick={()=>update(async()=>{
                 await request('agents/'+a.id,'PATCH',{active:!a.active});
                 setNotice(a.name+(a.active?' paused. New authenticated requests are disabled.':' resumed.'));
@@ -132,7 +132,7 @@ export function Agents({token,developers,policies,lock}:{policies:boolean;token:
         <p>Saving a policy invalidates previous checks that have not been submitted. Pending transfers and on-chain reviews continue.</p>
         <h3>Automated submission</h3>
         <p>Run <code>npm run worker</code> in the signing environment. Use the SDK or MCP to request execution after a paid check and audit. A scan alone never queues a payment.</p>
-        <a className="quiet" href="/activity">View payment activity</a></aside>:developers?<aside className="panel quote"><div className="panel-head"><h2>Node.js SDK</h2>
+        <a className="quiet" href="/dashboard/activity">View payment activity</a></aside>:developers?<aside className="panel quote"><div className="panel-head"><h2>Node.js SDK</h2>
         <button className="quiet" onClick={()=>copy(snippet)}>{copied==='code'?'Copied':'Copy code'}</button></div>
         <p>From the veto402 repository, build and install locally with Node 24.</p>
         <pre>npm run build:sdk{'\n'}npm pack ./sdk</pre>
@@ -146,7 +146,7 @@ export function Agents({token,developers,policies,lock}:{policies:boolean;token:
           ['Create an API key','Keep it on your server. Issue separate keys for different environments.'],
           ['Run a preflight','Check the configured payout route without paying a fee.']].map(([title,body],i)=>
           <li key={title}><span>{i+1}</span><div><strong>{title}</strong><p>{body}</p></div></li>)}</ol>
-        <a className="quiet" href="/developers">Open developer tools →</a>
+        <a className="quiet" href="/dashboard/developers">Open developer tools →</a>
         <p>Pausing blocks this agent’s API keys. Existing checks continue, and on-chain permissions stay unchanged.</p></aside>}
     </div>}
   </>;

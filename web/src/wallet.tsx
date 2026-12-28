@@ -160,7 +160,7 @@ export function WalletPage({wallet,treasury}:{wallet:Wallet;treasury?:string|nul
   }
   return <>
     <header className="page-title"><div><h1>Wallet</h1><p>Send and receive test ETH on Base Sepolia.</p></div>
-      <a className="quiet" href="/scan">Check a team payment →</a></header>
+      <a className="quiet" href="/dashboard/scan">Check a team payment →</a></header>
     <div className="scan-grid wallet-grid">
       <aside className="side-flow">
         <section className="panel quote wallet-balance">

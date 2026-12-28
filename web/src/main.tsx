@@ -89,7 +89,7 @@ function referenceFromInput(input:string) {
   try {
     const url=new URL(value,location.origin);
     if (!['https:','http:'].includes(url.protocol)) return null;
-    return url.pathname.match(/^\/scan\/([a-zA-Z0-9_-]{32})\/?$/)?.[1]??null;
+    return url.pathname.match(/^\/(?:dashboard\/)?scan\/([a-zA-Z0-9_-]{32})\/?$/)?.[1]??null;
   } catch {return null;}
 }
 const labels:Record<string,string> = {
@@ -130,7 +130,7 @@ function RecordDetails({scan}: {scan:RecordData}) {
     {scan.queuedAt&&scan.execution==='unsubmitted'&&<Notice error={!!scan.queueError}>{scan.queueError??'Queued for the treasury worker.'}</Notice>}
     {expired && <Notice error>The check expired before the payment was sent. Run a new check to continue.</Notice>}
     {scan.verdict==='blocked' && <Notice>{scan.result?.reasons[0]??'The payment did not pass the checks.'}</Notice>}
-    {scan.execution === 'awaiting review' && <p>The owner can review this payment in <a href="/treasury">Treasury</a>.</p>}
+    {scan.execution === 'awaiting review' && <p>The owner can review this payment in <a href="/dashboard/treasury">Treasury</a>.</p>}
     <NextSteps items={[
       ['Check fee',scan.incoming ? `${number(scan.incoming.amount)} HBAR received on Hedera.` : 'Waiting for Hedera to confirm the check fee.'],
       ['Data purchase',scan.outgoing ? `veto402 paid ${number(scan.outgoing.amount)} HBAR for market data.` : scan.providerStatus==='unavailable' ? 'The data purchase could not be confirmed.' : 'Waiting for the data purchase to be confirmed.'],
@@ -240,11 +240,11 @@ function ScanPage({config, reference,token}: {token?:string;config:Config|null;r
     event.preventDefault();
     const id=referenceFromInput(lookup);
     if (!id) {setLookupError('Paste a 32-character check reference or a link to a check.');document.getElementById('scan-reference')?.focus();return;}
-    location.assign('/scan/'+id);
+    location.assign('/dashboard/scan/'+id);
   }
   const command = quote?.command;
   if (reference) return <>
-    <PageTitle title="Payment check result" description="See what the check found and whether the supplier’s payment was sent."><a className="quiet" href="/scan">Check another payment</a></PageTitle>
+    <PageTitle title="Payment check result" description="See what the check found and whether the supplier’s payment was sent."><a className="quiet" href="/dashboard/scan">Check another payment</a></PageTitle>
     <section className="panel record"><h2>Payment progress</h2>
       {scan&&<RecordDetails scan={scan}/>}
       {lookupError ? <><Notice error>{lookupError}</Notice>{scanReference.test(reference)&&<button className="quiet retry-check" onClick={()=>{setLookupError('');setTrackingRetry(value=>value+1);}}>Try again</button>}</> :
@@ -376,11 +376,11 @@ function OperatorPage({view,selector,wallet,token,logout}: {token:string;logout:
     {token && loading && <Notice>{view==='activity'?'Looking up payment checks…':'Reading the payment rules on Base Sepolia…'}</Notice>}
     {token && loaded && view === 'activity' && <section className="panel timeline" aria-busy={loading}>
       <div className="panel-head"><div><h2>Recent checks</h2><p>{activity.length} {activity.length === 1 ? 'check' : 'checks'}</p></div><Icon kind="activity" size={24}/></div>
-      {activity.length === 0 ? <div className="empty"><h3>No paid checks yet</h3><p>When a customer pays for a check, it appears here while Hedera confirms the fee.</p><a href="/scan">Check a payment <Icon kind="arrow" size={16}/></a></div> :
+      {activity.length === 0 ? <div className="empty"><h3>No paid checks yet</h3><p>When a customer pays for a check, it appears here while Hedera confirms the fee.</p><a href="/dashboard/scan">Check a payment <Icon kind="arrow" size={16}/></a></div> :
         activity.map(scan=><details key={scan.id}>
           <summary><span><strong>{describe(scan.payload.calldata,selector)}</strong><small>{showDate(scan.createdAt)}</small>{scan.agentId&&<small>Agent {scan.agentId}</small>}</span>
             <span>{scan.incoming ? number(scan.incoming.amount)+' HBAR fee' : 'Waiting for check fee'}</span><Pill>{scan.verdict ?? 'pending'}</Pill><Pill>{scan.execution}</Pill><Icon kind="chevron" size={16}/></summary>
-          <RecordDetails scan={scan}/><a href={'/scan/'+scan.id}>Open the full result</a></details>)}
+          <RecordDetails scan={scan}/><a href={'/dashboard/scan/'+scan.id}>Open the full result</a></details>)}
     </section>}
     {token && loaded && view === 'treasury' && (policy ?
       <div className="scan-grid treasury-grid"><section className="panel">

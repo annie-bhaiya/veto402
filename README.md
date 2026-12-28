@@ -12,13 +12,19 @@ Use **Policies** to set per-agent payment limits, 24-hour budgets and owner revi
 
 ## Get started
 
-Open **Agents** at `/` or `/agents` with the operator code. Register a name, select **Manage keys**, and create a server key under **Developers**. Save its value immediately. To rotate, create and test a replacement before revoking the old key. For SDK setup and payment examples see [the Node.js SDK guide](sdk/README.md).
+The public landing page is at / and the integration guide is at /docs. Sign in at /dashboard with a verified Supabase email account and link the operator code. Then open **Agents**. Register a name, select **Manage keys**, and create a server key under **Developers**. Save its value immediately. To rotate, create and test a replacement before revoking the old key. For SDK setup and payment examples see [the Node.js SDK guide](sdk/README.md).
 
-For local integration testing with Node 24, run `npm ci` and `npm run dashboard:local`. Open [Agents](http://127.0.0.1:5182/agents). The generated operator code is in `data/local-operator.txt`. The loopback server uses an isolated SQLite database, reads treasury and RPC settings from .env, and disables paid scanning. Keep the data directory private. Other deployments require their own OPERATOR_TOKEN or OPERATOR_TOKEN_FILE.
+For local integration testing with Node 24, run `npm ci` and `npm run dashboard:local`. Open [Dashboard](http://127.0.0.1:5182/dashboard). The generated operator code is in `data/local-operator.txt`. The loopback server uses an isolated SQLite database, reads treasury and RPC settings from .env, and disables paid scanning. Keep the data directory private. Other deployments require their own OPERATOR_TOKEN or OPERATOR_TOKEN_FILE.
 
 Open **Wallet** at `/wallet` and select a browser wallet. Switch to Base Sepolia when prompted. Use **Receive** to copy your address, **Send** for a personal test ETH transfer, or **Fund treasury** to deposit into the configured team account. Review the destination and amount before confirming in your wallet. The last transfer hash is kept in this tab for receipt tracking.
 
 Personal transfers skip treasury checks. Use **Check payment** for a governed payout and **Treasury** for owner decisions. The SDK and the payer CLI support the Hedera Testnet check fee. Disconnecting in the app clears its wallet selection. Manage site permissions in your wallet.
+
+### Supabase sign-in
+
+The API uses the veto402 Supabase project URL and publishable key in api/auth.ts. It verifies sessions with Supabase Auth and checks a per-user operator link in the shared SQLite database. The operator code alone cannot call operator endpoints. Rotating OPERATOR_TOKEN invalidates all links. Changing a user password does not change their operator link.
+
+The local preview listens on loopback port 5182 and handles default email confirmation returns on localhost:3000. For other deployments configure the Supabase Auth Site URL and allowed redirect URLs for the dashboard origin and /dashboard path. If switching projects, update api/auth.ts and the connect-src allowlists in api/main.ts and web/nginx.conf. Never supply a service role key to the web client.
 
 ### Docker Compose
 

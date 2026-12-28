@@ -176,4 +176,14 @@ input,textarea{border-color:#aaa5ad;caret-color:var(--ink)}
   .rail nav{margin:20px 0 auto}
 }
 
-.landing{width:100%}
+.landing{width:100%;overflow-x:clip}
+@media(max-width:365px){
+  .public-header .solid svg{display:none}
+  .public-header .solid{padding-inline:10px}
+  .cta{gap:6px}
+  .hero .solid,.hero .outline{padding:10px;font-size:.84rem}
+}
+@media(min-width:1081px) and (max-height:900px){
+  .hero{padding-block:30px 50px;min-height:clamp(520px,45vw,660px)}
+  .hero .art{max-width:540px;justify-self:center}
+}
