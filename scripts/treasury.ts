@@ -1,6 +1,7 @@
+import {nextExecution,submissionError} from '../api/policy.js';
+import {reconcileExecution} from '../api/execution.js';
 import { readInnerOutcomes, TxStatus, txIdFromReceipt, GUARD_CONTROLLER_FUNCTION_SELECTORS as GS } from '@bloxchain/sdk';
 import { encodeFunctionData, keccak256, type Address, type Hex } from 'viem';
-import { acceptsClearance, matches, signClearance } from '../api/clearance.js';
 import { required, settings } from '../api/config.js';
 import { address, payloadSchema, relaySelector, transactionDigest, type Payload } from '../api/model.js';
 import { ScanStore } from '../api/store.js';
@@ -42,12 +43,12 @@ async function preparePayout(payload: Payload, signer: Signer, duration = 150n) 
 function receiptFor(client: ChainClient, hash: Hex) {
   return client.waitForTransactionReceipt({hash, timeout:65000, checkReplacement:false});
 }
-async function submitStore(mode: 'execute'|'request') {
+async function submitStore(mode: 'execute'|'request',reference=arg,automatic=false) {
   const store = new ScanStore(config.state);
   try {
-    let scan = store.get(arg ?? '');
+    let scan = store.get(reference ?? '');
     if (!scan || scan.payload.account !== treasury || scan.payload.target !== target) throw new Error('Scan does not match the configured treasury');
-    const payload = supplied ? payloadSchema.parse(JSON.parse(supplied)) : payloadSchema.parse(scan.payload);
+    const payload = !automatic && supplied ? payloadSchema.parse(JSON.parse(supplied)) : payloadSchema.parse(scan.payload);
     const digest = transactionDigest(payload);
     if (digest !== scan.digest) throw new Error('Payload digest changed');
     let raw = scan.executionRaw;
@@ -58,13 +59,10 @@ async function submitStore(mode: 'execute'|'request') {
     }
     if (!raw || !hash) {
       if (scan.execution !== 'unsubmitted') throw new Error('Scan already advanced beyond submission');
-      const key = required('CLEARANCE_KEY');
-      const result = scan.result;
-      const fresh = result && Date.now() < Date.parse(result.expiresAt) && result.digest === digest;
-      const approved = mode === 'execute' ? acceptsClearance(key,result,digest) :
-        fresh && result.verdict === 'review' && result.simulation === 'passed' &&
-        !!result.clearance && matches(result.clearance,signClearance(key,result));
-      if (!approved || !result || !scan.audit) throw new Error('A fresh authenticated scan verdict and published audit are required');
+      const result=scan.result;
+      const error=submissionError(store,config,scan,automatic);
+      if(error||!result)throw Error(error??'Missing verdict');
+      if((mode==='execute'?'cleared':'review')!==result.verdict)throw Error('Incorrect submission mode');
       const agent = actor('EVM_AGENT_KEY',agentAddress);
       const signer = mode === 'execute' ? actor('EVM_SUBMITTER_KEY',address.parse(required('TREASURY_SUBMITTER'))) : agent;
       const duration = BigInt(Math.floor((Date.parse(result.expiresAt) - Date.now()) / 1000));
@@ -77,7 +75,9 @@ async function submitStore(mode: 'execute'|'request') {
       const transaction = await signer.prepareTransactionRequest({to:treasury, data, gas});
       raw = await signer.signTransaction(transaction);
       hash = keccak256(raw);
-      const saved = store.change(scan.id,row => row.execution !== 'unsubmitted' ? null : {
+      // Recheck after RPC calls under the SQLite write lock before reserving any budget.
+      const saved = store.change(scan.id,row => row.execution !== 'unsubmitted' ||
+        submissionError(store,config,row,automatic) || row.digest!==digest || (automatic&&(!row.queuedAt||row.queueError)) ? null : {
         ...row, execution:'pending', executionHash:hash, executionRaw:raw, executionMode:mode,
       });
       if (!saved) throw new Error('Execution already prepared by another worker');
@@ -100,7 +100,29 @@ async function submitStore(mode: 'execute'|'request') {
   } finally { store.close(); }
 }
 
-if (command === 'execute' || command === 'request') {
+if(command==='worker'){
+  required('CLEARANCE_KEY');
+  actors();
+  const store=new ScanStore(config.state);
+  let stopping=false;
+  process.once('SIGINT',()=>{stopping=true;});
+  process.once('SIGTERM',()=>{stopping=true;});
+  try{
+    console.log('Watching explicitly queued Base Sepolia payments.');
+    while(!stopping){
+      for(const pending of store.pendingExecution())await reconcileExecution(config,store,pending).catch(()=>{});
+      const job=nextExecution(store,config);
+      if(job){
+        try{await submitStore(job.result?.verdict==='review'?'request':'execute',job.id,true);}
+        catch{
+          store.change(job.id,row=>row.execution==='unsubmitted'?{...row,queueError:'Submission stopped before broadcast. Review the policy, signer and RPC configuration, then run a new check.'}:null);
+          console.warn('Check the execution status for',job.id);
+        }
+      }
+      if(!stopping)await new Promise(resolve=>setTimeout(resolve,3000));
+    }
+  }finally{store.close();}
+}else if (command === 'execute' || command === 'request') {
   await submitStore(command);
 } else if (command === 'approve' || command === 'reject') {
   if (!arg || !/^\d+$/.test(arg)) throw new Error('A numeric on-chain review ID is required');

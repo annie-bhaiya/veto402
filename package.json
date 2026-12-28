@@ -4,6 +4,8 @@
   "description": "",
   "scripts": {
     "dashboard:local": "npm run build && node scripts/local-dashboard.mjs",
+    "worker": "node --env-file-if-exists=.env dist/scripts/treasury.js worker",
+    "mcp": "node dist/scripts/mcp.js",
     "build:sdk": "npm --prefix sdk run build",
     "test": "npm run build:api && node --test dist/tests/*.test.js",
     "build": "tsc -p tsconfig.json && vite build web",

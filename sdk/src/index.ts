@@ -1,11 +1,13 @@
 import {setTimeout as delay} from 'node:timers/promises';
 
 export type Payout={chainId:84532;account:string;target:string;calldata:string;value:string};
-export type Agent={id:string;name:string;keyId:string;chainId:84532;account:string|null;target:string|null;
+export type Policy={maximum:string;daily:string;used:string;reviewAbove:string;revision:number;automation:boolean;
+  target:string|null;recipient:string|null;account:string|null;treasuryCap:string|null;treasuryReview:string};
+export type Agent={policy:Policy;id:string;name:string;keyId:string;chainId:84532;account:string|null;target:string|null;
   calldata:string;broker:string|null;fee:string;acceptsPayments:boolean};
 export type Preflight={route:'automatic'|'review'|'blocked';simulation:'passed'|'reverted'|'unavailable'|'skipped';
   checks:Array<{label:string;status:'passed'|'blocked'|'unavailable';detail:string}>};
-export type Scan={id:string;agentId:string;keyId:string;payload:Payout;verdict:'cleared'|'review'|'blocked'|null;
+export type Scan={digest:string;queuedAt:string|null;queueError:string|null;reviewId:string|null;id:string;agentId:string;keyId:string;payload:Payout;verdict:'cleared'|'review'|'blocked'|null;
   auditStatus:string;paymentStatus:string;execution:string;clearanceExpiresAt:string|null;
   result:{reasons:string[];simulation:string;action:string}|null;links:Record<string,string|null>};
 export type Payer={account:string;privateKey:string;broker:string;maxTinybars:string};
@@ -29,7 +31,7 @@ export class Veto402 {
     this.#key=options.apiKey;
     if(options.payer)this.#payer={...options.payer};
   }
-  async #request<T>(path:string,body?:Payout,key?:string,transport:typeof fetch=fetch,timeout=35000):Promise<T>{
+  async #request<T>(path:string,body?:Payout|{digest:string},key?:string,transport:typeof fetch=fetch,timeout=35000):Promise<T>{
     const response=await transport(this.#url+path,{
       method:body?'POST':'GET',redirect:'error',signal:AbortSignal.timeout(timeout),
       headers:{authorization:'Bearer '+this.#key,accept:'application/json',
@@ -54,6 +56,11 @@ export class Veto402 {
     const payment=makePayer(payer.account,payer.privateKey,payer.broker,payer.maxTinybars,
       {onePayment:true,expectedUrl:this.#url+'/scan'});
     return this.#request<Scan>('/scan',payload,idempotencyKey,payment.fetch);
+  }
+  /** Explicitly enqueue an audited payment or owner review. Never signs locally. */
+  requestExecution(id:string,digest:string){
+    if(!/^[a-zA-Z0-9_-]{32}$/.test(id)||!/^0x[0-9a-f]{64}$/.test(digest))throw Error('Expected a scan ID and transaction digest.');
+    return this.#request<Scan>('/developer/executions/'+id,{digest});
   }
   getScan(id:string,timeout=35000){
     if(!/^[\w-]{32}$/.test(id))throw Error('Invalid scan reference.');
