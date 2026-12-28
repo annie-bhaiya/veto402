@@ -1,3 +1,6 @@
+import {Landing,Docs,PublicHeader} from './public';
+import {Dashboard,type Page} from './dashboard';
+import '@fontsource/space-grotesk/latin-700.css';
 import {Agents} from './agents';
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -114,10 +117,6 @@ function FieldError({id,message}: {id:string;message?:string}) {
 function PageTitle({title,description,children}: {title:string;description:string;children?:ReactNode}) {
   return <header className="page-title"><div><h1>{title}</h1><p>{description}</p></div>{children}</header>;
 }
-function NextSteps({items}: {items:[string,string][]}) {
-  return <ol className="next-steps">{items.map(([title,description],index)=><li key={title}><span>{index+1}</span>
-    <div><strong>{title}</strong><p>{description}</p></div></li>)}</ol>;
-}
 function RecordDetails({scan}: {scan:RecordData}) {
   const expired = scan.verdict === 'cleared' && !!scan.clearanceExpiresAt
     && Date.parse(scan.clearanceExpiresAt) <= Date.now() && scan.execution === 'unsubmitted';
@@ -148,7 +147,7 @@ function RecordDetails({scan}: {scan:RecordData}) {
     </details>
   </div>;
 }
-function ScanPage({config, reference}: {config:Config|null;reference?:string}) {
+function ScanPage({config, reference,token}: {token?:string;config:Config|null;reference?:string}) {
   const [payload,setPayload] = useState<Payload>({chainId:84532,account:'',target:'',calldata:'0x',value:'1'});
   const [responseQuote,setQuote] = useState<{amount:string;command:string;payload:string}|null>(null);
   const encodedPayload = JSON.stringify(payload);
@@ -179,7 +178,7 @@ function ScanPage({config, reference}: {config:Config|null;reference?:string}) {
     let timer:number|undefined;
     const refresh=async()=>{
       try {
-        const data=await get<RecordData>('/scans/'+reference,sessionStorage.getItem('veto.operator')??undefined,controller.signal);
+        const data=await get<RecordData>('/scans/'+reference,token,controller.signal);
         if (controller.signal.aborted) return;
         setScan(data);setLookupError('');
       } catch (problem) {
@@ -193,7 +192,7 @@ function ScanPage({config, reference}: {config:Config|null;reference?:string}) {
     };
     void refresh();
     return () => {controller.abort();clearTimeout(timer);};
-  },[reference,trackingRetry]);
+  },[reference,trackingRetry,token]);
   useEffect(()=>{
     if (quote) quotePanel.current?.focus();
   },[quote]);
@@ -309,10 +308,8 @@ function ScanPage({config, reference}: {config:Config|null;reference?:string}) {
     </div>
   </>;
 }
-function OperatorPage({view,selector,wallet}: {wallet:Wallet;view:'activity'|'treasury'|'agents'|'developers'|'policies';selector?:string}) {
+function OperatorPage({view,selector,wallet,token,logout}: {token:string;logout:()=>void;wallet:Wallet;view:'activity'|'treasury'|'agents'|'developers'|'policies';selector?:string}) {
   const registry=view==='policies'||view==='agents'||view==='developers';
-  const [token,setToken] = useState(()=>sessionStorage.getItem('veto.operator') ?? '');
-  const [input,setInput] = useState('');
   const [activity,setActivity] = useState<RecordData[]>([]);
   const [policy,setPolicy] = useState<Policy|null>(null);
   const [loaded,setLoaded] = useState(false);
@@ -324,8 +321,6 @@ function OperatorPage({view,selector,wallet}: {wallet:Wallet;view:'activity'|'tr
   const [signing,setSigning] = useState(false);
   const [now,setNow] = useState(Date.now);
   const requestRef = useRef<AbortController|null>(null);
-  const accessField = useRef<HTMLInputElement>(null);
-  const accessRejected = !token && !!error;
   const ownerConnected=!!policy && walletAddress===policy.owner.toLowerCase() && wallet.ready;
   const refresh = useCallback(async () => {
     if (!token||registry) return;
@@ -345,13 +340,11 @@ function OperatorPage({view,selector,wallet}: {wallet:Wallet;view:'activity'|'tr
     } catch (problem) {
       if (request.signal.aborted) return;
       if (problem instanceof RequestError && problem.status===401) {
-        sessionStorage.removeItem('veto.operator');setToken('');setLoaded(false);setActivity([]);setPolicy(null);
-        setError('This access code was not accepted. Enter a valid code to try again.');
+        void logout();
       } else setError(problem instanceof RequestError ? problem.message : 'Could not connect. Use Refresh to try again.');
     } finally {if (!request.signal.aborted) setLoading(false);}
   },[token,view]);
   useEffect(()=>{void refresh();return()=>requestRef.current?.abort();},[refresh]);
-  useEffect(()=>{if(accessRejected) accessField.current?.focus();},[accessRejected]);
   useEffect(()=>{
     if (!policy?.pending.length) return;
     setNow(Date.now());
@@ -369,31 +362,12 @@ function OperatorPage({view,selector,wallet}: {wallet:Wallet;view:'activity'|'tr
     } catch(problem) {setWalletError((problem as Error).message);}
     finally{setSigning(false);}
   }
-  if(registry&&token)return <Agents policies={view==='policies'} developers={view==='developers'} token={token} lock={()=>{
-    sessionStorage.removeItem('veto.operator');setToken('');setError('Enter your operator access code to unlock this view.');
-  }}/>;
+  if(registry)return <Agents policies={view==='policies'} developers={view==='developers'} token={token} lock={logout}/>;
   return <>
-    <PageTitle title={registry?(view==='policies'?'Agent policies':view==='agents'?'AI agents':'Developer API keys'):view === 'activity' ? 'Payment activity' : 'Treasury'} description={registry?"Manage agent access to payment checks on Base Sepolia.":view === 'activity' ?
+    <PageTitle title={view==='activity'?'Payment activity':'Treasury'} description={view==='activity'?
       'Follow paid checks from the customer’s fee to the supplier’s payment.' : 'See the rules on the team’s payment account and review payments waiting for the owner.'}>
       {token && <div className="actions"><button className="quiet" onClick={refresh} disabled={loading}>Refresh</button>
-        <button className="quiet" onClick={()=>{requestRef.current?.abort();sessionStorage.removeItem('veto.operator');setToken('');setLoaded(false);setLoading(false);setError('');setActivity([]);setPolicy(null);setTx('');setWalletError('');}}><Icon kind="lock"/> Lock this view</button></div>}</PageTitle>
-    {!token && <div className="scan-grid"><section className="panel gate"><div className="panel-head"><div><h2>Unlock {registry?view:view === 'activity' ? 'payment activity' : 'the treasury'}</h2><p>Use the access code issued by the person who runs this service.</p></div><Icon kind="lock" size={24}/></div>
-      <form onSubmit={event=>{event.preventDefault();const value=input.trim();if(!value)return;setInput('');setError('');sessionStorage.setItem('veto.operator',value);setToken(value);}}>
-        <div className="form-field"><label htmlFor="operator-code">Operator access code</label>
-          <input id="operator-code" ref={accessField} type="password" required autoComplete="off" value={input} aria-invalid={accessRejected}
-            aria-describedby={accessRejected?'operator-error':undefined} onChange={event=>{setInput(event.target.value);setError('');}}/>
-          <FieldError id="operator-error" message={accessRejected?error:undefined}/></div>
-        <button className="primary">Unlock {view}<Icon kind="arrow"/></button>
-      </form></section><aside className="panel context-panel"><h2>{registry?'Connect your AI agent':view==='activity'?'What you can track':'Who can approve payments?'}</h2>
-      {registry?<NextSteps items={[
-        ['Register an agent','Create an identity for your application.'],
-        ['Issue a key','Keep the developer credential on your server.'],
-        ['Connect the SDK','Simulate a payout before submitting a paid check.'],
-      ]}/>:view==='activity'?<NextSteps items={[
-        ['The check fee','See which fees have arrived on Hedera.'],['The decision','See whether each payment passed the checks or needs a review.'],
-        ['The payout','See whether the supplier was actually paid.'],
-      ]}/>:<><p>The access code opens this view. Only the account owner’s wallet can approve or reject a request.</p><p>Larger payments must wait until the review period ends before the owner can approve them.</p></>}
-      <a href="/demo">See an example <Icon kind="arrow" size={16}/></a></aside></div>}
+      </div>}</PageTitle>
     {token && error && <Notice error>{error}</Notice>}
     {token && loading && <Notice>{view==='activity'?'Looking up payment checks…':'Reading the payment rules on Base Sepolia…'}</Notice>}
     {token && loaded && view === 'activity' && <section className="panel timeline" aria-busy={loading}>
@@ -442,43 +416,29 @@ function OperatorPage({view,selector,wallet}: {wallet:Wallet;view:'activity'|'tr
         </aside></div> : <Notice>The team’s payment account has not been set up yet.</Notice>)}
   </>;
 }
-function App() {
+import './redesign.css';
+
+function Workspace(){
   const wallet=useWallet();
-  const route = location.pathname.split('/');
-  const current = !route[1] ? 'agents' : route[1]==='policies'||route[1]==='agents'||route[1]==='developers'||route[1]==='wallet'|| route[1] === 'activity' || route[1] === 'treasury' || route[1] === 'demo' ? route[1] : 'scan';
-  const [config,setConfig] = useState<Config|null>(null);
-  const [settingsFailed,setSettingsFailed] = useState(false);
-  const [settingsRetry,setSettingsRetry] = useState(0);
-  const demoView=new URLSearchParams(location.search).get('view');
-  const needsSettings=(current==='scan'&&!route[2])||(current==='demo'&&(demoView==='judge'||demoView==='on-chain'));
-  const navigation = {agents:'Agents',policies:'Policies',developers:'Developers',wallet:'Wallet',scan:'Check payment',activity:'Activity',treasury:'Treasury',demo:'Walkthrough'};
+  const route=location.pathname.split('/').filter(Boolean);
+  const [section,reference]=route[0]==='dashboard'?route.slice(1):route;
+  const [config,setConfig]=useState<Config|null>(null);
+  const [error,setError]=useState(false);
+  const page:Page=section==='agents'||section==='policies'||section==='developers'||section==='treasury'||section==='scan'||section==='wallet'||section==='activity'?section:'overview';
   useEffect(()=>{
-    const request=new AbortController();
-    get<Config>('/config',undefined,request.signal).then(setConfig).catch(()=>{if(!request.signal.aborted)setSettingsFailed(true);});
-    return()=>request.abort();
-  },[settingsRetry]);
-  useEffect(()=>{document.title=`${navigation[current]} · veto402`;},[current]);
-  return <div className="shell">
-    <a className="skip" href="#main">Skip to main content</a>
-    <header className="topbar"><div className="topbar-inner">
-      <a className="brand" href="/"><span><Icon kind="brand" size={19}/></span>veto402</a>
-      <nav aria-label="Main navigation">
-        {(['agents','policies','developers','scan','activity','treasury','wallet','demo'] as const).map(page=><a key={page} href={'/'+page} aria-current={page===current?'page':undefined}>
-          <Icon kind={page} size={16}/><span className="nav-full">{navigation[page]}</span>
-          <span className="nav-short">{page==='scan'?'Check':page==='demo'?'Demo':navigation[page]}</span></a>)}
-      </nav>
-      <button className="primary wallet-trigger" onClick={wallet.open}><Icon kind="wallet"/>{wallet.label}</button>{wallet.modal}
-    </div></header>
-    <main id="main" tabIndex={-1}>
-      {needsSettings&&!config&&<div className="settings-state">
-        {settingsFailed?<><Notice error>Could not load the service settings.</Notice>
-          <button className="quiet" onClick={()=>{setSettingsFailed(false);setSettingsRetry(value=>value+1);}}>Retry settings</button></>:
-          <Notice>Loading test network settings…</Notice>}
-      </div>}
-      {current === 'wallet' ? <WalletPage wallet={wallet} treasury={config?.account}/> : current === 'demo' ? <DemoPage config={config}/>
-        : current === 'scan' ? <ScanPage config={config} reference={route[2]}/> : <OperatorPage wallet={wallet} view={current} selector={config?.selector}/>}
-      <footer><span>veto402</span><span>Hedera Testnet · Base Sepolia</span></footer>
-    </main>
-  </div>;
+    document.title=(section==='demo'?'Demo':page[0].toUpperCase()+page.slice(1))+' | veto402';
+    get<Config>('/config').then(setConfig).catch(()=>setError(true));
+  },[page]);
+  const warning=error?<Notice error>Settings unavailable. <a href={location.href}>Retry</a></Notice>:null;
+  if(section==='demo')return <><PublicHeader/><main>{warning}<DemoPage config={config}/></main></>;
+  return <Dashboard wallet={wallet} page={page}>{({token,logout})=><>{warning}
+    {page==='wallet'?<WalletPage wallet={wallet} treasury={config?.account}/>:page==='scan'?<ScanPage config={config} reference={reference} token={token}/>:
+      page!=='overview'?<OperatorPage wallet={wallet} view={page} selector={config?.selector} token={token} logout={logout}/>:null}
+  </>}</Dashboard>;
 }
-createRoot(document.getElementById('root')!).render(<App/>);
+const path=location.pathname.replace(/\/+$/,'');
+if(!path&&location.hash.includes('access_token='))location.replace('/dashboard'+location.hash);
+else {
+  if(path==='/docs')document.title='Developer docs | veto402';
+  createRoot(document.getElementById('root')!).render(!path?<Landing/>:path==='/docs'?<Docs/>:<Workspace/>);
+}

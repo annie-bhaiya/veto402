@@ -82,7 +82,7 @@ export function Agents({token,developers,policies,lock}:{policies:boolean;token:
       <p>{policies?'Set payment limits and execution permissions for each agent.':developers?'Manage server credentials for payment checks. Keys cannot sign or approve payments.':
         'Register software agents and manage their access to Base Sepolia payment checks.'}</p></div>
       <div className="actions"><button className="quiet" disabled={busy} onClick={()=>update()}>Refresh</button>
-      <button className="quiet" onClick={lock}>Lock this view</button></div></header>
+      </div></header>
     {error&&<p role="alert" className="notice error">{error}</p>}
     {notice&&<p role="status" className="notice">{notice}</p>}
     {!data&&busy&&<p role="status">Loading agents…</p>}

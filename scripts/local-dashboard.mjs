@@ -15,5 +15,5 @@ for(const name of ['BROKER_HEDERA_ACCOUNT','BROKER_HEDERA_KEY','BROKER_HEDERA_KE
 }
 Object.assign(process.env,{VETO_HOST:'127.0.0.1',PORT:'5182',WEB_ROOT:'web/dist',STATE_PATH:'data/local-dashboard.sqlite',
   OPERATOR_TOKEN_FILE:tokenFile});
-console.log('Open http://127.0.0.1:5182/agents with the operator code in '+tokenFile+'. Paid scanning is disabled.');
+console.log('Open http://127.0.0.1:5182/dashboard and link your account with the operator code in '+tokenFile+'. Paid scanning is disabled.');
 await import('../dist/api/main.js');
