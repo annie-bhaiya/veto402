@@ -98,7 +98,7 @@ export function installAgents(app:Express,store:ScanStore,config:Settings,operat
     ...res.locals.agent,policy:policyFor(store,config,res.locals.agent.id),chainId:84532,account:config.treasury??null,target:config.target??null,
     calldata:relaySelector,broker:config.broker??null,fee:config.fee,acceptsPayments:paymentReady(config),
   }));
-  app.post('/developer/preflight',developer,async(req,res)=>{
+  const preflight:RequestHandler=async(req,res)=>{
     const parsed=payloadSchema.safeParse(req.body);
     if(!parsed.success||parsed.data.account!==config.treasury){
       res.status(400).json({error:'Use a valid Base Sepolia payout from the configured treasury.'});return;
@@ -106,7 +106,14 @@ export function installAgents(app:Express,store:ScanStore,config:Settings,operat
     const {settings,error}=policyCheck(store,config,res.locals.agent.id,parsed.data);
     if(error){res.json({route:'blocked',simulation:'skipped',checks:[{label:'Agent policy',status:'blocked',detail:error}]});return;}
     res.json(await particlePreflight(settings,parsed.data));
-  });
+  };
+  app.post('/developer/preflight',developer,preflight);
+  app.post('/operator/agents/:id/preflight',operator,(req,res,next)=>{
+    const agent=db.prepare('SELECT id,active FROM agents WHERE id=?').get(String(req.params.id));
+    if(!agent?.active){res.status(409).json({error:'Choose an active agent or resume it in Agents.'});return;}
+    res.locals.agent=agent;
+    next();
+  },preflight);
   app.post('/developer/executions/:id',developer,(req,res)=>{
     const agent=res.locals.agent;
     let reason='';
