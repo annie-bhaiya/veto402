@@ -40,6 +40,12 @@ export function settings() {
   if (raw.providerPayTo && raw.providerPayTo === raw.broker) throw new Error('Provider and broker must be distinct');
   if (raw.cap && raw.reviewAbove && BigInt(raw.reviewAbove) > BigInt(raw.cap)) throw new Error('Review threshold exceeds cap');
   if(selected.fee==='mainnet'&&raw.broker&&!optional('BLOCKY402_URL'))throw Error('Provide a mainnet Hedera x402 facilitator in BLOCKY402_URL');
+  if(selected.fee==='mainnet'){
+    for(const name of ['BLOCKY402_URL','HEDERA_MIRROR_URL']){
+      const value=optional(name);
+      if(value&&(!value.startsWith('https://')||new URL(value).hostname.includes('testnet')))throw Error(name+' must use a mainnet HTTPS endpoint');
+    }
+  }
   if(selected.live&&raw.rpc&&!raw.rpc.startsWith('https://'))throw Error('Live deployments require an HTTPS RPC');
   const operator = secret('OPERATOR_TOKEN');
   const clearanceKey = secret('CLEARANCE_KEY');

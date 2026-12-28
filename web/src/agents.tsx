@@ -40,7 +40,7 @@ export function Agents({token,developers,policies,lock,chainId,feeNetwork,live}:
   const [notice,setNotice]=useState('');
   const agent=data?.agents.find(item=>item.id===selected)??data?.agents[0];
   const keys=data?.keys.filter(key=>key.agentId===agent?.id)??[];
-  const live=keys.filter(k=>!k.revokedAt);
+  const activeKeys=keys.filter(k=>!k.revokedAt);
   async function request(path:string,method='GET',body?:object){
     const response=await fetch('/api/operator/'+path,{method,headers:{authorization:'Bearer '+token,
       ...(body?{'content-type':'application/json'}:{})},body:JSON.stringify(body),signal:AbortSignal.timeout(12000)});
@@ -95,13 +95,13 @@ export function Agents({token,developers,policies,lock,chainId,feeNetwork,live}:
     {error&&<div ref={guidance} tabIndex={-1} role="alert" className="notice error">{error}</div>}
     {!error&&notice&&<div ref={guidance} tabIndex={-1} role="status" className="notice follow">{notice}
       {follow&&agent&&(developers?<a className="primary" href="/docs#quickstart">Connect your backend</a>:!policies?<a className="primary" href={'/dashboard/policies?agent='+agent.id}>Review limits</a>:
-        !agent.active?<a href="/dashboard/agents">Resume agent</a>:live.length?<a className="primary" href={'/dashboard/scan?agent='+agent.id}>Simulate payment</a>:
+        !agent.active?<a href="/dashboard/agents">Resume agent</a>:activeKeys.length?<a className="primary" href={'/dashboard/scan?agent='+agent.id}>Simulate payment</a>:
         <a className="primary" href={'/dashboard/developers?agent='+agent.id}>Create an API key</a>)}</div>}
     {!data&&busy&&<p role="status">Loading agents…</p>}
     {data&&<div className="scan-grid registry">
       <section className="panel">
         <div className="panel-head"><h2>{policies?'Payment limits':developers?'API keys':'Registered agents'}</h2>
-          <span className="chain-chip">{policies?(agent?.policy.automation?'Automation enabled':'Manual submission'):developers?live.length+(agent?.active?' active':' paused')+(live.length===1?' key':' keys'):data.agents.length+' registered'}</span></div>
+          <span className="chain-chip">{policies?(agent?.policy.automation?'Automation enabled':'Manual submission'):developers?activeKeys.length+(agent?.active?' active':' paused')+(activeKeys.length===1?' key':' keys'):data.agents.length+' registered'}</span></div>
         {developers||policies?agent?<><label className="agent-select">Agent
           <select disabled={busy||!!secret} value={agent.id} onChange={e=>{select(e.target.value);setConfirm('');setName('');setError('');setNotice('');setFollow(false);history.replaceState(null,'','?agent='+e.target.value);}}>
             {data.agents.map(a=><option value={a.id} key={a.id}>{a.name}{a.active?'':' (paused)'}</option>)}</select></label>
