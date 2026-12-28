@@ -11,7 +11,7 @@ import './style.css';
 import { DemoPage, demoScenario, liveScenarioValue } from './demo';
 import { preflight,type Particle,quotePayout, type DemoConfig as Config } from './demo-api';
 
-type Payload = {chainId:84532; account:string; target:string; calldata:string; value:string};
+type Payload = {chainId:number; account:string; target:string; calldata:string; value:string};
 type Receipt = {id:string; amount:string};
 type RecordData = {
   id:string; agentId?:string; queuedAt?:string; queueError?:string; payload:Payload; digest:string; verdict:string|null; execution:string; createdAt:string;
@@ -177,6 +177,7 @@ function ScanPage({config, reference,token}: {token?:string;config:Config|null;r
   const simulation=preview?.input===agentId+encodedPayload?preview.result:null;
   useEffect(()=>{if(simulation)resultPanel.current?.focus();},[simulation]);
   const quote = responseQuote?.payload === encodedPayload ? responseQuote : null;
+  const feeLabel=config?.network==='hedera:mainnet'?'Hedera Mainnet':'Hedera Testnet';
   const fee = quote?.amount ?? config?.fee;
   const supplier = payload.target.toLowerCase()===config?.target && payload.calldata.toLowerCase()===config.selector
     ? config.recipient : null;
@@ -192,7 +193,7 @@ function ScanPage({config, reference,token}: {token?:string;config:Config|null;r
   const [trackingRetry,setTrackingRetry] = useState(0);
   const scenario = demoScenario(new URLSearchParams(location.search).get('scenario'));
   useEffect(() => {
-    if (config) setPayload({chainId:84532,account:config.account ?? '',
+    if (config) setPayload({chainId:config.chainId,account:config.account ?? '',
       target:(scenario === 'substituted' ? config.deniedTarget : config.target) ?? '',
       calldata:config.selector,value:scenario ? liveScenarioValue(scenario,config) ?? config.sampleValue : config.sampleValue});
   },[config,scenario]);
@@ -227,7 +228,7 @@ function ScanPage({config, reference,token}: {token?:string;config:Config|null;r
   }
   function sample(denied:boolean) {
     if (!config) return;
-    setPayload({chainId:84532,account:config.account ?? '',target:(denied ? config.deniedTarget : config.target) ?? '',
+    setPayload({chainId:config.chainId,account:config.account ?? '',target:(denied ? config.deniedTarget : config.target) ?? '',
       calldata:config.selector,value:config.sampleValue});
     setPreview(null);setQuote(null);setCopied(false);setError('');setFieldErrors({});
   }
@@ -254,7 +255,7 @@ function ScanPage({config, reference,token}: {token?:string;config:Config|null;r
     setSimulating(!isQuote);setBusy(true);setError('');setQuote(null);setCopied(false);setCopyError('');
     try {
       if(isQuote){
-        if(!agentId&&config?.broker)setQuote({...await quotePayout(payload),payload:encodedPayload});
+        if(!agentId&&config?.broker)setQuote({...await quotePayout(payload,location.origin,config.network),payload:encodedPayload});
       }else{
         setPreview(null);
         const result=agentId?await fetch('/api/operator/agents/'+agentId+'/preflight',{
@@ -290,7 +291,7 @@ function ScanPage({config, reference,token}: {token?:string;config:Config|null;r
       <a className="quiet" href={scenario?'/demo?scenario='+scenario:'/demo'}><Icon kind="demo"/> Try the walkthrough</a>
     </PageTitle>
     <div className="scan-grid">
-      <section className="panel payment-panel"><div className="panel-head"><div><h2>Proposed payment</h2><p>Start with the configured supplier. Change the amount or try an unfamiliar address to see what the rules allow.</p></div><span className="chain-chip"><i/> Base Sepolia</span></div>
+      <section className="panel payment-panel"><div className="panel-head"><div><h2>Proposed payment</h2><p>Start with the configured supplier. Change the amount or try an unfamiliar address to see what the rules allow.</p></div><span className="chain-chip"><i/> {config?.chainName}</span></div>
         {fee&&config?.acceptsPayments&&<p className="inline-fee">{quote?'Quoted fee for a paid check':'Free simulation · optional paid check'} <strong>{number(fee)} HBAR</strong></p>}
         <form className="scan-form" noValidate onSubmit={requestQuote}>
           <label className="agent-select">Rules to check
@@ -349,11 +350,11 @@ function ScanPage({config, reference,token}: {token?:string;config:Config|null;r
           <div className="sr-only" role="status">{copied ? 'Payment command copied.' : quote ? 'Fee quote ready.' : ''}</div>
           {config && !config.acceptsPayments && <Notice>Paid checks are disabled here. The fee shown is an estimate. <a href="/docs#paid">Paid check setup</a></Notice>}
           {quote && command && config?.acceptsPayments && <div className="quote-command">
-            <p>Run this command in a terminal with your Hedera Testnet account. It pays the fee and returns a reference for tracking the check.</p><code>{command}</code>
+            <p>Run this command in a terminal with your {feeLabel} account. It pays the fee and returns a reference for tracking the check.</p><code>{command}</code>
             <button className="quiet" type="button" onClick={async()=>{setCopyError('');try{await navigator.clipboard.writeText(command);setCopied(true);}catch{setCopyError('Select and copy the command directly from this panel.');}}}><Icon kind="copy"/>{copied ? 'Copied' : 'Copy payment command'}</button>
             {copyError && <Notice error>{copyError}</Notice>}
           </div>}
-          {!quote&&<p className="quote-explainer">The fee goes to veto402 on Hedera Testnet. It does not pay the supplier. {agentId&&<>To buy a check for this agent, use its key with the <a href="/docs#paid">SDK or MCP</a>.</>}</p>}
+          {!quote&&<p className="quote-explainer">The fee goes to veto402 on {feeLabel}. It does not pay the supplier. {agentId&&<>To buy a check for this agent, use its key with the <a href="/docs#paid">SDK or MCP</a>.</>}</p>}
         </section>
         <section className="panel track"><h2>Track a check</h2><p>Paste the 32-character ID returned by the SDK or payer command, or copy the link from Activity. Free simulations have no ID.</p>
           <form noValidate onSubmit={openCheck}>
@@ -381,6 +382,7 @@ function OperatorPage({view,selector,wallet,token,logout}: {token:string;logout:
   const [signing,setSigning] = useState(false);
   const [now,setNow] = useState(Date.now);
   const requestRef = useRef<AbortController|null>(null);
+  const {name:chainName,explorer,hex}=wallet.network;
   const ownerConnected=!!policy && walletAddress===policy.owner.toLowerCase() && wallet.ready;
   const refresh = useCallback(async () => {
     if (!token||registry) return;
@@ -417,7 +419,7 @@ function OperatorPage({view,selector,wallet,token,logout}: {token:string;logout:
     try {
       const abi = parseAbi(['function approveTimeLockExecution(uint256) returns (uint256)','function cancelTimeLockExecution(uint256) returns (uint256)']);
       const data = encodeFunctionData({abi,functionName:approve?'approveTimeLockExecution':'cancelTimeLockExecution',args:[BigInt(id)]});
-      const hash=await submit(ethereum,walletAddress,policy.address,{data});
+      const hash=await submit(ethereum,walletAddress,policy.address,{data},hex);
       setTx(hash);
     } catch(problem) {setWalletError((problem as Error).message);}
     finally{setSigning(false);}
@@ -429,7 +431,7 @@ function OperatorPage({view,selector,wallet,token,logout}: {token:string;logout:
       {token && <div className="actions"><button className="quiet" onClick={refresh} disabled={loading}>Refresh</button>
       </div>}</PageTitle>
     {token && error && <Notice error>{error}</Notice>}
-    {token && loading && <Notice>{view==='activity'?'Looking up payment checks…':'Reading the payment rules on Base Sepolia…'}</Notice>}
+    {token && loading && <Notice>{view==='activity'?'Looking up payment checks…':'Reading the payment rules on '+chainName+'…'}</Notice>}
     {token && loaded && view === 'activity' && <section className="panel timeline" aria-busy={loading}>
       <div className="panel-head"><div><h2>Recent checks</h2><p>Open a check to see the decision, next action and receipts. The last status tracks the supplier payment.</p><p>{activity.length} {activity.length === 1 ? 'check' : 'checks'}</p></div><Icon kind="activity" size={24}/></div>
       {activity.length === 0 ? <div className="empty"><h3>No paid checks yet</h3><p>When a customer pays for a check, it appears here while Hedera confirms the fee.</p><a href="/dashboard/scan">Check a payment <Icon kind="arrow" size={16}/></a></div> :
@@ -440,11 +442,11 @@ function OperatorPage({view,selector,wallet,token,logout}: {token:string;logout:
     </section>}
     {token && loaded && view === 'treasury' && (policy ?
       <div className="scan-grid treasury-grid"><section className="panel">
-        <div className="panel-head"><div><h2>Payments to review</h2><p>Only the owner can sign decisions. Connect the wallet for the address below on Base Sepolia. Approval becomes available after the waiting period.</p></div><Icon kind="clock" size={24}/></div>
+        <div className="panel-head"><div><h2>Payments to review</h2><p>Only the owner can sign decisions. Connect the wallet for the address below on {chainName}. Approval becomes available after the waiting period.</p></div><Icon kind="clock" size={24}/></div>
         <p>Owner wallet <code>{policy.owner}</code></p><button className="quiet" onClick={wallet.open}>{walletAddress?'Manage wallet':'Connect the owner’s wallet'}</button>
-        {walletAddress && <p>{walletAddress!==policy.owner.toLowerCase()?'Connected wallet is not the account owner.':!wallet.ready?'Switch the wallet to Base Sepolia.':'Owner wallet connected on Base Sepolia.'}<br/><code>{walletAddress}</code></p>}
+        {walletAddress && <p>{walletAddress!==policy.owner.toLowerCase()?'Connected wallet is not the account owner.':!wallet.ready?'Switch the wallet to '+chainName+'.':'Owner wallet connected on '+chainName+'.'}<br/><code>{walletAddress}</code></p>}
         {walletError && <Notice error>{walletError}</Notice>}
-        {tx && <Notice>Your decision was submitted. Refresh after the network confirms it. <Link href={'https://sepolia.basescan.org/tx/'+tx}>See the network receipt</Link></Notice>}
+        {tx && <Notice>Your decision was submitted. Refresh after the network confirms it. <Link href={explorer+'/tx/'+tx}>See the network receipt</Link></Notice>}
         {policy.pending.length === 0 && <div className="empty"><h3>No payments waiting for review</h3><p>A payment appears here after the agent requests owner approval.</p></div>}
         {policy.pending.map(item=>{
           const supplierPayment=item.target.toLowerCase()===policy.target?.toLowerCase() && item.selector.toLowerCase()===selector;
@@ -458,31 +460,32 @@ function OperatorPage({view,selector,wallet,token,logout}: {token:string;logout:
           {available && ownerConnected ? <div className="actions">
             <button className="primary" disabled={loading || !!error || signing || !policy.canApprove || now/1000<Number(item.releaseAt)} onClick={()=>review(item.id,true)}>Approve payment</button>
             <button className="quiet" disabled={loading || !!error || signing || !policy.canReject} onClick={()=>review(item.id,false)}>Reject request</button>
-          </div> : <p className="notice">{available?'Connect the account owner’s wallet on Base Sepolia to review this request.':
+          </div> : <p className="notice">{available?'Connect the account owner’s wallet on '+chainName+' to review this request.':
             'The treasury rules do not currently allow a decision on this request.'}</p>}
         </article>;})}</section><aside className="panel context-panel">
-          <div className="panel-head"><div><h2>Payment rules</h2><p>Enforced by the account on Base Sepolia.</p></div><Icon kind="shield" size={24}/></div>
+          <div className="panel-head"><div><h2>Payment rules</h2><p>Enforced by the account on {chainName}.</p></div><Icon kind="shield" size={24}/></div>
           <dl className="facts policy"><div><dt>Maximum for one payment</dt><dd>{showWei(policy.cap)}</dd></div>
             <div><dt>Wait before owner approval</dt><dd>{showWait(policy.timeLockSeconds)}</dd></div>
             <div><dt>Can the payment agent act?</dt><dd>{policy.agentAuthorized?'Yes, within the account’s rules':'No, its permission is inactive'}</dd></div></dl>
           <details className="technical"><summary>Account addresses and permissions</summary><dl className="facts policy">
-            <div><dt>Team’s payment account</dt><dd><Link href={'https://sepolia.basescan.org/address/'+policy.address}>{policy.address}</Link></dd></div>
+            <div><dt>Team’s payment account</dt><dd><Link href={explorer+'/address/'+policy.address}>{policy.address}</Link></dd></div>
             <div><dt>Account owner</dt><dd><code>{policy.owner}</code></dd></div>
             <div><dt>Payment agent</dt><dd><code>{policy.agent}</code></dd></div>
             <div><dt>Agent permission group</dt><dd><code>{policy.role}</code></dd></div>
             <div><dt>Approved payment contracts</dt><dd>{policy.allowedTargets.map(target=><code key={target}>{target}</code>)}</dd></div>
             <div><dt>Supplier receiving account</dt><dd><code>{policy.recipient}</code></dd></div>
           </dl></details>
-        </aside></div> : <Notice>Ask your administrator to configure the Base Sepolia treasury and RPC connection. <a href="/docs#policies">Treasury setup</a></Notice>)}
+        </aside></div> : <Notice>Ask your administrator to configure the {chainName} treasury and RPC connection. <a href="/docs#policies">Treasury setup</a></Notice>)}
   </>;
 }
 import './redesign.css';
 
 function Workspace(){
-  const wallet=useWallet();
+
   const route=location.pathname.split('/').filter(Boolean);
   const [section,reference]=route[0]==='dashboard'?route.slice(1):route;
   const [config,setConfig]=useState<Config|null>(null);
+  const wallet=useWallet(config?.chainId,section==='wallet');
   const [error,setError]=useState(false);
   const page:Page=section==='agents'||section==='policies'||section==='developers'||section==='treasury'||section==='scan'||section==='wallet'||section==='activity'?section:'overview';
   useEffect(()=>{
@@ -490,10 +493,12 @@ function Workspace(){
     get<Config>('/config').then(setConfig).catch(()=>setError(true));
   },[page]);
   const warning=error?<Notice error>Settings unavailable. <a href={location.href}>Retry</a></Notice>:null;
+  if(section==='demo'&&config&&(config.chainId!==84532||config.network!=='hedera:testnet'))return <><PublicHeader/><main><Notice>The recorded walkthrough uses Base Sepolia and Hedera Testnet. <a href="/dashboard/scan">Simulate a payment on {config.chainName}</a>.</Notice></main></>;
   if(section==='demo')return <><PublicHeader/><main>{warning}<DemoPage config={config}/></main></>;
   return <Dashboard wallet={wallet} page={page}>{({token,logout})=><>{warning}
-    {page==='wallet'?<WalletPage wallet={wallet} treasury={config?.account}/>:page==='scan'?<ScanPage config={config} reference={reference} token={token}/>:
-      page!=='overview'?<OperatorPage wallet={wallet} view={page} selector={config?.selector} token={token} logout={logout}/>:null}
+    {config&&config.network==='hedera:mainnet'&&<Notice error>Hedera Mainnet fees use real HBAR.</Notice>}
+    {page==='wallet'?<WalletPage key={wallet.network.id+wallet.address} wallet={wallet} treasury={config?.account}/>:page==='scan'?<ScanPage config={config} reference={reference} token={token}/>:
+      page!=='overview'&&config?<OperatorPage wallet={wallet} view={page} selector={config?.selector} token={token} logout={logout}/>:null}
   </>}</Dashboard>;
 }
 const path=location.pathname.replace(/\/+$/,'');

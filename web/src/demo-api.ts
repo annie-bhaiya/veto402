@@ -1,4 +1,5 @@
 export type DemoConfig = {
+  chainId:number;chainName:string;network:'hedera:testnet'|'hedera:mainnet';
   account:string|null; target:string|null; deniedTarget:string|null; selector:string;
   sampleValue:string; cap:string|null; reviewAbove:string|null; acceptsPayments:boolean;
   agent:string|null; submitter:string|null; reviewer:string|null; recipient:string|null;
@@ -6,7 +7,7 @@ export type DemoConfig = {
   recording?:{account:string;factory:string;target:string;recipient:string;deniedTarget:string;agent:string;submitter:string;
     allowed:string;rejected:string;mint:string;guard:string;roles:string;value:string};
 };
-export type Payout = {chainId:84532; account:string; target:string; calldata:string; value:string};
+export type Payout = {chainId:number; account:string; target:string; calldata:string; value:string};
 export type Particle = {
   route:'automatic'|'review'|'blocked';
   simulation:string;
@@ -22,7 +23,7 @@ function post(path:string, body:unknown, headers:Record<string,string> = {}) {
   return fetch('/api'+path,{method:'POST',headers:{'content-type':'application/json',accept:'application/json',...headers},
     body:JSON.stringify(body),signal:AbortSignal.timeout(20000)});
 }
-export async function quotePayout(payout:Payout, origin = location.origin) {
+export async function quotePayout(payout:Payout, origin = location.origin, network='hedera:testnet') {
   const id = crypto.randomUUID().replaceAll('-','') + crypto.randomUUID().replaceAll('-','');
   const response = await post('/scan',payout,{'idempotency-key':id});
   if (response.status !== 402) {
@@ -32,7 +33,7 @@ export async function quotePayout(payout:Payout, origin = location.origin) {
   const header = response.headers.get('payment-required');
   if (!header) throw Error('The x402 payment header is missing.');
   const option = JSON.parse(atob(header)).accepts?.find((entry:{network:string;asset:string})=>
-    entry.network === 'hedera:testnet' && entry.asset === '0.0.0');
+    entry.network === network && entry.asset === '0.0.0');
   if (!option || !/^\d+$/.test(option.amount) || !/^\d+\.\d+\.\d+$/.test(option.payTo)) {
     throw Error('The broker returned an unsupported quote.');
   }

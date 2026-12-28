@@ -44,7 +44,7 @@ export function Policies({policy,busy,save}:{policy:Policy;busy:boolean;save:(dr
     <div className="actions"><button className="primary" disabled={busy||!!issue||!policy.treasuryCap}>{confirm?'Confirm automation':'Save policy'}</button>
       {confirm&&<button type="button" className="quiet" onClick={()=>setConfirm(false)}>Cancel</button>}</div>
     {!policy.treasuryCap&&<p className="notice">Ask the server administrator to set TREASURY_CAP_WEI. <a href="/docs#policies">Setup guide</a></p>}
-    <details className="technical" open><summary>Base Sepolia payment route</summary>
+    <details className="technical" open><summary>Treasury payment route</summary>
       <dl className="facts policy">{[['Team account',policy.account],['Approved payout contract',policy.target],['Supplier',policy.recipient]].map(([label,value])=>
         <div key={label}><dt>{label}</dt><dd><code>{value??'Not configured'}</code></dd></div>)}</dl></details>
   </form>;

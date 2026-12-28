@@ -1,13 +1,15 @@
 import {setTimeout as delay} from 'node:timers/promises';
 
-export type Payout={chainId:84532;account:string;target:string;calldata:string;value:string};
+export type TreasuryId=84532|11155111|421614|11155420|8453|1|42161|10;
+export type FeeNetwork='hedera:testnet'|'hedera:mainnet';
+export type Payout={chainId:TreasuryId;account:string;target:string;calldata:string;value:string};
 export type Policy={maximum:string;daily:string;used:string;reviewAbove:string;revision:number;automation:boolean;
   target:string|null;recipient:string|null;account:string|null;treasuryCap:string|null;treasuryReview:string};
-export type Agent={policy:Policy;id:string;name:string;keyId:string;chainId:84532;account:string|null;target:string|null;
+export type Agent={chainName:string;network:FeeNetwork;policy:Policy;id:string;name:string;keyId:string;chainId:TreasuryId;account:string|null;target:string|null;
   calldata:string;broker:string|null;fee:string;acceptsPayments:boolean};
 export type Preflight={route:'automatic'|'review'|'blocked';simulation:'passed'|'reverted'|'unavailable'|'skipped';
   checks:Array<{label:string;status:'passed'|'blocked'|'unavailable';detail:string}>};
-export type Scan={digest:string;queuedAt:string|null;queueError:string|null;reviewId:string|null;id:string;agentId:string;keyId:string;payload:Payout;verdict:'cleared'|'review'|'blocked'|null;
+export type Scan={network:FeeNetwork;digest:string;queuedAt:string|null;queueError:string|null;reviewId:string|null;id:string;agentId:string;keyId:string;payload:Payout;verdict:'cleared'|'review'|'blocked'|null;
   auditStatus:string;paymentStatus:string;execution:string;clearanceExpiresAt:string|null;
   result:{reasons:string[];simulation:string;action:string}|null;links:Record<string,string|null>};
 export type Payer={account:string;privateKey:string;broker:string;maxTinybars:string};
@@ -20,13 +22,20 @@ export class Veto402 {
   #url:string;
   #key:string;
   #payer?:Payer;
-  constructor(options:{baseUrl:string;apiKey:string;payer?:Payer}){
+  #chain:TreasuryId;
+  #network:FeeNetwork;
+  constructor(options:{baseUrl:string;apiKey:string;payer?:Payer;chainId?:TreasuryId;network?:FeeNetwork;allowMainnet?:boolean}){
     const url=new URL(options.baseUrl);
     if(url.username||url.password||url.search||url.hash||
       !(url.protocol==='https:'||url.protocol==='http:'&&['localhost','127.0.0.1','[::1]'].includes(url.hostname))){
       throw Error('Use an HTTPS API URL or local development server without credentials, query or fragment.');
     }
-    if(!/^veto_test_[A-Za-z0-9_-]{43}$/.test(options.apiKey))throw Error('A veto402 test API key is required.');
+    this.#chain=options.chainId??84532;
+    this.#network=options.network??'hedera:testnet';
+    const live=![84532,11155111,421614,11155420].includes(this.#chain)||this.#network==='hedera:mainnet';
+    if(live&&options.allowMainnet!==true)throw Error('Explicit allowMainnet is required.');
+    if(!/^veto_(test|live)_[A-Za-z0-9_-]{43}$/.test(options.apiKey)||!options.apiKey.startsWith(live?'veto_live_':'veto_test_'))
+      throw Error('Use an API key for the selected network environment.');
     this.#url=url.href.replace(/\/+$/,'');
     this.#key=options.apiKey;
     if(options.payer)this.#payer={...options.payer};
@@ -42,24 +51,32 @@ export class Veto402 {
     if(!response.ok||!data)throw new VetoError(data?.error??data?.status??'Unexpected veto402 response',response.status,data?.scanId);
     return data as T;
   }
-  me(){return this.#request<Agent>('/developer/me');}
-  preflight(payload:Payout){return this.#request<Preflight>('/developer/preflight',payload);}
+  async me(){
+    const agent=await this.#request<Agent>('/developer/me');
+    if(agent.chainId!==this.#chain||agent.network!==this.#network)throw Error('Configured networks do not match the agent deployment.');
+    return agent;
+  }
+  async preflight(payload:Payout){if(payload.chainId!==this.#chain)throw Error('Unexpected payout chain');return this.#request<Preflight>('/developer/preflight',payload);}
   /** Pays a check fee only. Persist and reuse the same idempotency key for every retry. */
   async scan(payload:Payout,idempotencyKey:string){
     if(!/^[a-zA-Z0-9_-]{32,96}$/.test(idempotencyKey))throw Error('Use a unique 32 to 96 character idempotency key.');
+    if(payload.chainId!==this.#chain)throw Error('Unexpected payout chain');
     const payer=this.#payer;
     if(!payer||!payer.privateKey||!/^0\.0\.\d+$/.test(payer.account)||!/^0\.0\.\d+$/.test(payer.broker)||
        payer.account===payer.broker||!/^\d+$/.test(payer.maxTinybars)||BigInt(payer.maxTinybars)<=0n){
-      throw Error('Configure a separate Hedera Testnet payer, expected broker and positive fee limit.');
+      throw Error('Configure a separate Hedera payer, expected broker and positive fee limit.');
     }
+    const deployment=await this.me();
+    if(deployment.broker!==payer.broker)throw Error('Unexpected fee recipient.');
     const {makePayer}=await import('./payer.js');
     const payment=makePayer(payer.account,payer.privateKey,payer.broker,payer.maxTinybars,
-      {onePayment:true,expectedUrl:this.#url+'/scan'});
+      {network:this.#network,onePayment:true,expectedUrl:this.#url+'/scan'});
     return this.#request<Scan>('/scan',payload,idempotencyKey,payment.fetch);
   }
   /** Explicitly enqueue an audited payment or owner review. Never signs locally. */
-  requestExecution(id:string,digest:string){
+  async requestExecution(id:string,digest:string){
     if(!/^[a-zA-Z0-9_-]{32}$/.test(id)||!/^0x[0-9a-f]{64}$/.test(digest))throw Error('Expected a scan ID and transaction digest.');
+    await this.me();
     return this.#request<Scan>('/developer/executions/'+id,{digest});
   }
   getScan(id:string,timeout=35000){

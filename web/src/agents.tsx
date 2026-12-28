@@ -86,7 +86,7 @@ export function Agents({token,developers,policies,lock}:{policies:boolean;token:
   return <>
     <header className="page-title"><div><h1>{policies?'Agent policies':developers?'Developer API keys':'AI agents'}</h1>
       <p>{policies?'Set payment limits and execution permissions for each agent.':developers?'Each key lets one agent check payments. If automation is enabled, it can also request a transfer. Only the owner can approve a review.':
-        'Register software agents and manage their access to Base Sepolia payment checks.'}</p></div>
+        'Register software agents and manage their access to treasury payment checks.'}</p></div>
       <div className="actions"><button className="quiet" disabled={busy} onClick={()=>update()}>Refresh</button>
       </div></header>
     {error&&<div ref={guidance} tabIndex={-1} role="alert" className="notice error">{error}</div>}

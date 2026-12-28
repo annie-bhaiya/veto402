@@ -136,7 +136,7 @@ export function Dashboard({page,wallet,children}:{page:Page;wallet:Wallet;childr
     </aside>
     <div className="workspace">
       <header><button className="mobile-menu" aria-label="Open navigation" onClick={()=>toggle(true)}><Menu/></button>
-        <span className="network">Base Sepolia</span>
+        <span className="network">{wallet.network.name}{!wallet.network.testnet&&" · Mainnet"}</span>
         <button className="quiet" onClick={wallet.open}><WalletCards size={18}/>{wallet.label}</button>{wallet.modal}</header>
       <main>{page==='overview'?<Overview token={token}/>:children({token,logout})}</main>
     </div>
