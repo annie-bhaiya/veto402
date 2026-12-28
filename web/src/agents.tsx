@@ -32,6 +32,7 @@ export function Agents({token,developers,policies,lock}:{policies:boolean;token:
   const [secret,setSecret]=useState('');
   const [copied,setCopied]=useState('');
   const [confirm,setConfirm]=useState('');
+  const [follow,setFollow]=useState(false);
   const [notice,setNotice]=useState('');
   const agent=data?.agents.find(item=>item.id===selected)??data?.agents[0];
   const keys=data?.keys.filter(key=>key.agentId===agent?.id)??[];
@@ -45,7 +46,7 @@ export function Agents({token,developers,policies,lock}:{policies:boolean;token:
     return value;
   }
   async function update(action?:()=>Promise<void>){
-    setBusy(true);setError('');setNotice('');setConfirm('');
+    setFollow(false);setBusy(true);setError('');setNotice('');setConfirm('');
     try{
       if(action)await action();
       setData(await request('agents'));
@@ -62,7 +63,7 @@ export function Agents({token,developers,policies,lock}:{policies:boolean;token:
         setSecret(result.secret);setCopied('');
       }else if(!developers){
         const created=await request('agents','POST',{name});
-        select(created.id);setNotice('Registered '+created.name+'. Create a key to connect its backend.');
+        select(created.id);setFollow(true);setNotice(created.name+' is registered. Review the spending limits before connecting it.');
       }
       setName('');
     });
@@ -73,6 +74,7 @@ export function Agents({token,developers,policies,lock}:{policies:boolean;token:
   }
   const form=<form className="agent-form" onSubmit={create}>
     <label>{developers?'Key label':'Agent name'}
+      <small>{developers?'Choose a label so you can identify this key later, such as the server or environment.':'Give your program a unique name. You can connect its code after registration.'}</small>
       <input value={name} required maxLength={64} autoComplete="off" disabled={busy||!!secret}
         placeholder={developers?'Staging server':'Procurement agent'} onChange={e=>setName(e.target.value)}/></label>
     <button className="primary" disabled={busy||!!secret||!name.trim()}>{developers?'Create API key':'Register agent'}</button>
@@ -84,32 +86,35 @@ export function Agents({token,developers,policies,lock}:{policies:boolean;token:
       <div className="actions"><button className="quiet" disabled={busy} onClick={()=>update()}>Refresh</button>
       </div></header>
     {error&&<p role="alert" className="notice error">{error}</p>}
-    {notice&&<p role="status" className="notice">{notice}</p>}
+    {notice&&<div role="status" className="notice follow">{notice}
+      {follow&&agent&&(!policies?<a className="primary" href={'/dashboard/policies?agent='+agent.id}>Review limits</a>:
+        !agent.active?<a href="/dashboard/agents">Resume agent</a>:live.length?<a className="primary" href={'/dashboard/scan?agent='+agent.id}>Simulate payment</a>:
+        <a className="primary" href={'/dashboard/developers?agent='+agent.id}>Create an API key</a>)}</div>}
     {!data&&busy&&<p role="status">Loading agents…</p>}
     {data&&<div className="scan-grid registry">
       <section className="panel">
         <div className="panel-head"><h2>{policies?'Payment limits':developers?'API keys':'Registered agents'}</h2>
           <span className="chain-chip">{policies?(agent?.policy.automation?'Automation enabled':'Manual submission'):developers?live.length+' active keys':data.agents.length+' registered'}</span></div>
         {developers||policies?agent?<><label className="agent-select">Agent
-          <select disabled={busy||!!secret} value={agent.id} onChange={e=>{select(e.target.value);setConfirm('');setName('');setError('');}}>
+          <select disabled={busy||!!secret} value={agent.id} onChange={e=>{select(e.target.value);setConfirm('');setName('');setError('');setNotice('');setFollow(false);history.replaceState(null,'','?agent='+e.target.value);}}>
             {data.agents.map(a=><option value={a.id} key={a.id}>{a.name}{a.active?'':' (paused)'}</option>)}</select></label>
           <small>Agent ID · <code>{agent.id}</code></small>
           {policies?<Policies key={agent.id+':'+agent.policy.revision} policy={agent.policy} busy={busy}
             save={draft=>update(async()=>{
               await request('agents/'+agent.id+'/policy','PUT',draft);
-              setNotice('Policy saved for '+agent.name+'. Run new checks before submitting payments.');
+              setFollow(true);setNotice('Policy saved for '+agent.name+'. Previously unsubmitted payments need a new check.');
             })}/>:<>
           {agent.active?form:<p className="notice">All keys are paused. <a href="/dashboard/agents">Resume the agent</a> to restore access.</p>}
           {secret&&<div className="notice reveal" role="status"><strong>Save this key now</strong>
-            <p>It appears only once. Store it as VETO_API_KEY on your server.</p><code>{secret}</code>
+            <p>Copy this key before leaving. Store it as <code>VETO_API_KEY</code> on your agent’s server. Keep it out of browser code and chat prompts.</p><code>{secret}</code>
             <div className="actions"><button className="primary" onClick={()=>copy(secret)}>{copied==='key'?'Copied':'Copy key'}</button>
-            <button className="quiet" onClick={()=>setSecret('')}>Hide key</button></div></div>}
-          {!keys.length&&<p>No keys issued for this agent yet.</p>}
+            <button className="quiet" onClick={()=>{setSecret('');setNotice('Run the connection example below. Refresh to see when the key was last used.');}}>I’ve saved it</button></div></div>}
+          {!secret&&keys.length>0&&<p>Only the prefix is shown. Lost the key? Create a replacement, update your server, then revoke the old one. <a href="/docs#credentials">Key setup guide</a></p>}
           {keys.map(key=><article className="agent-row" key={key.id}>
             <div><h3>{key.name}</h3><code>{key.prefix}…</code>
               <small>Created {date(key.createdAt)}</small>
               <small>{key.revokedAt?'Revoked '+date(key.revokedAt):key.lastUsedAt?'Last used '+date(key.lastUsedAt):'Never used'}</small></div>
-            {!key.revokedAt&&(confirm===key.id?<div><p>Revoke permanently?</p><div className="actions">
+            {!key.revokedAt&&(confirm===key.id?<div><p>Revoke permanently? This stops requests using this key.</p><div className="actions">
               <button className="quiet danger" disabled={busy} onClick={()=>update(async()=>{
                 await request('keys/'+key.id,'DELETE');setNotice('Key revoked.');
               })}>Confirm revoke</button><button className="quiet" onClick={()=>setConfirm('')}>Cancel</button></div></div>:
@@ -117,7 +122,7 @@ export function Agents({token,developers,policies,lock}:{policies:boolean;token:
           </article>)}
         </>}</>:<p><a href="/dashboard/agents">Register an agent</a> to get started.</p>:
         <>{form}
-          {!agent&&<div className="empty"><h3>No agents yet</h3><p>Give your first agent a recognizable name, then issue its API key.</p></div>}
+          {!agent&&<div className="empty"><h3>No agents yet</h3><p>Registration gives your agent an ID. You’ll choose how much it can spend next.</p></div>}
           {data.agents.map(a=><article key={a.id} className="agent-row">
             <div><h3>{a.name}</h3><code>{a.id}</code><small>{a.active?'Active':'Paused'} · {data.keys.filter(k=>k.agentId===a.id&&!k.revokedAt).length} unrevoked keys</small></div>
             <div className="actions"><a className="quiet" href={'/dashboard/developers?agent='+a.id}>Manage keys</a><a className="quiet" href={'/dashboard/policies?agent='+a.id}>Policy</a>
@@ -127,24 +132,24 @@ export function Agents({token,developers,policies,lock}:{policies:boolean;token:
               })}>{a.active?'Pause':'Resume'}</button></div>
           </article>)}</>}
       </section>
-      {policies?<aside className="panel context-panel"><h2>How submission works</h2>
-        <p>Limits apply to this agent at the broker and worker. Treasury rules still apply on Base Sepolia.</p>
+      {policies?<aside className="panel context-panel"><h2>What these limits do</h2>
+        <p>Start with the suggested values. Lower them if this agent needs less access. The treasury still enforces its own limits.</p>
         <p>Saving a policy invalidates previous checks that have not been submitted. Pending transfers and on-chain reviews continue.</p>
         <h3>Automated submission</h3>
-        <p>Run <code>npm run worker</code> in the signing environment. Use the SDK or MCP to request execution after a paid check and audit. A scan alone never queues a payment.</p>
-        <a className="quiet" href="/dashboard/activity">View payment activity</a></aside>:developers?<aside className="panel quote"><div className="panel-head"><h2>Node.js SDK</h2>
+        <p>Leave this off for simulations. To automate submissions, a server administrator must run <code>npm run worker</code> in the signing environment. Use the SDK or MCP to request execution after a paid check and audit. A scan alone never queues a payment.</p>
+        <a className="quiet" href="/docs#submit">Execution setup guide</a></aside>:developers?<aside className="panel quote"><div className="panel-head"><h2>Node.js SDK</h2>
         <button className="quiet" onClick={()=>copy(snippet)}>{copied==='code'?'Copied':'Copy code'}</button></div>
         <p>From the veto402 repository, build and install locally with Node 24.</p>
         <pre>npm run build:sdk{'\n'}npm pack ./sdk</pre>
         <p>Install the generated .tgz in your agent project with npm install.</p>
-        <p>Verify the key and simulate a 1 wei payout for free.</p><pre>{snippet}</pre>
-        <p>Paid scans require a separate Hedera Testnet payer. See sdk/README.md for setup.</p>
+        <p>Save the example as check.mjs in your agent project. Run node check.mjs with VETO_API_KEY set. It prints the agent name and checks a 1 wei payment for free.</p><pre>{snippet}</pre>
+        <p>Paid scans require a separate Hedera Testnet payer. <a href="/docs#paid">Set up paid checks</a>.</p>
         <h3>MCP server</h3><p>After building the API, run this command from the repository through your MCP client.</p>
-        <pre>node dist/scripts/mcp.js</pre><p>Set VETO_BASE_URL and VETO_API_KEY in the client environment. Tools start in read-only mode.</p></aside>:
+        <pre>node dist/scripts/mcp.js</pre><p>Use <code>{location.origin}/api</code> for VETO_BASE_URL and the key above for VETO_API_KEY. <a href="/docs#mcp">See MCP setup</a>.</p></aside>:
       <aside className="panel context-panel"><h2>Connect an agent</h2>
         <ol className="next-steps">{[['Register a name','Each agent shares this deployment’s treasury policy.'],
-          ['Create an API key','Keep it on your server. Issue separate keys for different environments.'],
-          ['Run a preflight','Check the configured payout route without paying a fee.']].map(([title,body],i)=>
+          ['Save a policy','Choose a payment limit, a daily budget and when the owner must review.'],
+          ['Connect your server','Create an API key in Developers and use it to run a free simulation.']].map(([title,body],i)=>
           <li key={title}><span>{i+1}</span><div><strong>{title}</strong><p>{body}</p></div></li>)}</ol>
         <a className="quiet" href="/dashboard/developers">Open developer tools →</a>
         <p>Pausing blocks this agent’s API keys. Existing checks continue, and on-chain permissions stay unchanged.</p></aside>}

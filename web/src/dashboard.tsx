@@ -140,7 +140,7 @@ export function Dashboard({page,wallet,children}:{page:Page;wallet:Wallet;childr
 }
 
 type Row={id:string;agentId?:string;createdAt:string;verdict:string|null;execution:string;payload:{value:string}};
-type Registry={agents:{id:string;name:string;active:boolean}[];keys:{revokedAt:string|null}[]};
+type Registry={agents:{id:string;name:string;active:boolean;policy:{revision:number;treasuryCap:string|null}}[];keys:{agentId:string;lastUsedAt:string|null;revokedAt:string|null}[]};
 function Overview({token}:{token:string}){
   const [state,setState]=useState<{registry:Registry;rows:Row[]}>();
   const [error,setError]=useState('');
@@ -160,22 +160,47 @@ function Overview({token}:{token:string}){
   const rows=state?.rows??[], agents=state?.registry.agents??[];
   const active=agents.filter(a=>a.active).length;
   const reviews=rows.filter(r=>r.execution==='awaiting review').length;
-  return <><header className="page-title"><div><h1>Overview</h1><p>Agent access and the latest {rows.length||''} payment checks across your treasury.</p></div>
+  return <><header className="page-title"><div><h1>Overview</h1><p>Manage agent access and track {rows.length===100?'the latest 100':'recent'} paid checks. You only need a wallet to move funds or review a request.</p></div>
     <button className="quiet" disabled={busy} onClick={()=>refresh(t=>t+1)}><RefreshCw size={16}/>{busy?'Loading…':'Refresh'}</button></header>
     {error&&<p className="notice error">{error}</p>}
     {state&&<>
+      {reviews>0&&<p className="notice review-prompt"><strong>{reviews} {reviews===1?'payment needs':'payments need'} owner review.</strong> <a href="/dashboard/treasury">Open the review queue</a></p>}
       <section className="stats">{[['Active agents',active,'agents'],['Checks cleared',rows.filter(r=>r.verdict==='cleared').length,'activity'],['Awaiting review',reviews,'treasury'],['Blocked',rows.filter(r=>r.verdict==='blocked').length,'activity']].map(([label,value,path])=>
         <a key={label} href={'/dashboard/'+path}>{label}<strong>{value}<ArrowUpRight size={20}/></strong></a>)}</section>
       <div className="scan-grid"><section className="panel recent"><div className="panel-head"><h2>Recent checks</h2><a href="/dashboard/activity">View all</a></div>
         {rows.length?rows.slice(0,8).map(r=><a className="check-row" key={r.id} href={'/dashboard/scan/'+r.id}>
           <div><b>{agents.find(a=>a.id===r.agentId)?.name??'Public check'}</b><small>{new Date(r.createdAt).toLocaleString()}</small></div>
           <span>{formatEther(BigInt(r.payload.value))} ETH</span><span className={'status '+r.verdict}>{r.verdict??'Pending'}</span></a>):
-          <div className="empty"><ScanLine size={32}/><h3>No paid checks yet</h3><p>Once your agent buys its first check, you’ll see the decision and payment status here.</p><a className="quiet" href="/dashboard/scan">Check a payment</a></div>}
+          <div className="empty"><ScanLine size={32}/><h3>No paid checks yet</h3><p>Free simulations don’t appear here. Run one to see how a payment would be handled before paying any fees.</p><a className="quiet" href="/dashboard/scan">Try a free simulation</a></div>}
       </section>
-      <aside className="panel tasks"><h2>{agents.length?'Operator tools':'Connect your first agent'}</h2>
-        {([['Register an agent','agents',!!agents.length],['Set spending limits','policies',false],['Issue an API key','developers',state.registry.keys.some(k=>!k.revokedAt)],['Run a free preflight','docs',false]] as const).map(([title,path,done])=>
-          <a href={path==='docs'?'/docs#preflight':'/dashboard/'+path} key={path}>{done?<CheckCircle2 size={18}/>:null}{title}<ChevronRight size={16}/></a>)}
-      </aside></div>
+      <Setup registry={state.registry}/></div>
     </>}
   </>;
+}
+
+function Setup({registry}:{registry:Registry}){
+  const [selection,select]=useState('');
+  const {agents,keys}=registry;
+  const agent=agents.find(a=>a.id===selection)??agents.find(a=>a.active)??agents[0];
+  const query=agent?'?agent='+agent.id:'';
+  const live=keys.filter(k=>k.agentId===agent?.id&&!k.revokedAt);
+  const limits=!!agent?.policy.revision;
+  const steps=[
+    {title:'Register an agent',href:'/dashboard/agents',done:!!agent,detail:'Choose a name for the program that will request payments. You can set limits before connecting it.'},
+    {title:'Set spending limits',href:'/dashboard/policies'+query,done:limits,detail:'Review the default limits and save a policy for this agent. Keep automated submission off while testing.'},
+    {title:'Issue an API key',href:'/dashboard/developers'+query,done:live.length>0,detail:'Create a key for this agent. Save it on the server that runs your program.'},
+    {title:'Connect your backend',href:'/docs#quickstart',done:live.some(k=>k.lastUsedAt),detail:'Run the SDK example with your key, then refresh this page. A successful API request confirms the connection.'}
+  ];
+  const next=steps.find(step=>!step.done);
+  const paused=agent&&!agent.active;
+  const missing=agent&&!agent.policy.treasuryCap;
+  return <aside className="panel tasks">
+    <h2>{!agent?'Connect your first agent':paused?'Agent paused':next?'Continue setup':'Agent connected'}</h2>
+    {!!agent&&<label className="agent-select">Agent<select value={agent.id} onChange={e=>select(e.target.value)}>{agents.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select></label>}
+    <p>{paused?'Resume this agent before using its keys.':missing?'Ask the server administrator to configure the treasury cap before setting limits.':next?.detail??'Your agent has used its key. Simulate a supplier payment to check the current limits.'}</p>
+    {paused?<a href="/dashboard/agents">Manage paused agents<ChevronRight size={16}/></a>:
+      steps.map((step,index)=><a key={step.title} href={step.href} aria-current={step===next?'step':undefined}>
+        {step.done?<CheckCircle2 aria-label="Complete" size={18}/>:<span>{index+1}</span>}{step.title}<ChevronRight size={16}/></a>)}
+    {agent&&!paused&&<a href={'/dashboard/scan'+query}>Simulate this agent’s payment<ArrowRight size={16}/></a>}
+  </aside>;
 }
