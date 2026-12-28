@@ -6,6 +6,7 @@ COPY tsconfig.json ./
 COPY api api
 COPY scripts scripts
 COPY tests tests
+COPY web/src/transaction.ts web/src/transaction.ts
 COPY contracts contracts
 RUN npm run build:api
 
