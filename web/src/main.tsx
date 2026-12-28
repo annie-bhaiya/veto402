@@ -21,7 +21,8 @@ type Review = {id:string; target:string; value:string; selector:string; releaseA
 type Policy = {address:string; owner:string; agent:string; role:string; agentAuthorized:boolean; cap:string;
   target:string; recipient:string; allowedTargets:string[]; timeLockSeconds:string; pending:Review[]; canApprove:boolean; canReject:boolean};
 import {encodeFunctionData,parseAbi} from 'viem';
-import {useWallet, WalletPage, submit, type Wallet} from './wallet';
+import {submit} from './transaction';
+import {useWallet, WalletPage, type Wallet} from './wallet';
 
 function Icon({kind, size=18}: {kind:string; size?:number}) {
   const paths:Record<string,ReactNode> = {
