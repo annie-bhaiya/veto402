@@ -39,6 +39,12 @@ test('operator policy, MCP preflight, explicit queue, budget and worker authoriz
     assert.equal((await admin(policyPath,draft,'PUT')).status,200);
     assert.equal((await admin(policyPath,draft,'PUT')).status,409);
     assert.equal((await client.me()).policy.revision,1);
+    const previewPath='/'+agent.id+'/preflight';
+    const preview=await admin(previewPath,{...payload,value:'11'});
+    assert.equal(preview.status,200);
+    assert.equal((await preview.json()).route,'blocked');
+    assert.equal((await fetch(baseUrl+'/operator/agents'+previewPath,{method:'POST'})).status,401);
+    assert.equal(store.list().length,0);
     assert.equal((await client.preflight({...payload,value:'11'})).route,'blocked');
     await mcp.connect(new StdioClientTransport({command:process.execPath,args:['dist/scripts/mcp.js'],
       env:{VETO_API_KEY:key.secret,VETO_BASE_URL:baseUrl}}));
@@ -81,6 +87,7 @@ test('operator policy, MCP preflight, explicit queue, budget and worker authoriz
     assert.equal(nextExecution(store,config)?.result?.verdict,'review');
     await admin('/'+agent.id,{active:false},'PATCH');
     assert.match(submissionError(store,config,review,true)??'',/paused/);
+    assert.equal((await admin(previewPath,payload)).status,409);
     await admin('/'+agent.id,{active:true},'PATCH');
     await admin(policyPath,{...draft,revision:1,automation:false},'PUT');
     assert.equal(nextExecution(store,config),undefined);

@@ -104,7 +104,6 @@ export function Dashboard({page,wallet,children}:{page:Page;wallet:Wallet;childr
     <div className="auth-graphic"><Brand/><Art/><p>Keep watch over every agent payment.</p></div>
     <div className="auth-body"><Brand/><div>
       <h1>{token?'Link your account':mode==='signup'?'Create account':'Sign in'}</h1>
-      <>
         <p>{token?'Signed in as '+session?.user.email+'. Link this verified email to the treasury once. You can then manage agents, keys and spending limits.':
           mode==='signup'?'Use your work email. After you confirm it, you’ll need your team’s operator code to open the dashboard.':'Access your veto402 dashboard with your email and password.'}</p>
         {token&&<div className="code-help" id="code-help">
@@ -124,7 +123,6 @@ export function Dashboard({page,wallet,children}:{page:Page;wallet:Wallet;childr
         <div className="auth-links">{token?<><button onClick={logout}>Sign out</button></>:
           <button onClick={()=>{setMessage('');setError('');setMode(mode==='signup'?'signin':'signup');}}>{mode==='signup'?'Already registered? Sign in':'New to veto402? Create account'}</button>}
           <a href="/docs#access">How dashboard access works</a><a href="/demo">Try the walkthrough without an account</a></div>
-      </>
     </div></div>
   </div>;
   return <div className="console">
@@ -173,7 +171,7 @@ function Overview({token}:{token:string}){
       {reviews>0&&<p className="notice review-prompt"><strong>{reviews} {reviews===1?'payment needs':'payments need'} owner review.</strong> <a href="/dashboard/treasury">Open the review queue</a></p>}
       <section className="stats">{[['Active agents',active,'agents'],['Checks cleared',rows.filter(r=>r.verdict==='cleared').length,'activity'],['Awaiting review',reviews,'treasury'],['Blocked',rows.filter(r=>r.verdict==='blocked').length,'activity']].map(([label,value,path])=>
         <a key={label} href={'/dashboard/'+path}>{label}<strong>{value}<ArrowUpRight size={20}/></strong></a>)}</section>
-      <div className="scan-grid"><section className="panel recent"><div className="panel-head"><h2>Recent checks</h2><a href="/dashboard/activity">View all</a></div>
+      <div className="scan-grid overview-grid"><section className="panel recent"><div className="panel-head"><h2>Recent checks</h2><a href="/dashboard/activity">View all</a></div>
         {rows.length?rows.slice(0,8).map(r=><a className="check-row" key={r.id} href={'/dashboard/scan/'+r.id}>
           <div><b>{agents.find(a=>a.id===r.agentId)?.name??'Public check'}</b><small>{new Date(r.createdAt).toLocaleString()}</small></div>
           <span>{formatEther(BigInt(r.payload.value))} ETH</span><span className={'status '+r.verdict}>{r.verdict??'Pending'}</span></a>):
