@@ -10,6 +10,10 @@ export type Scan = {
   requestKey: string;
   agentId?: string;
   keyId?: string;
+  policyRevision?:number;
+  queuedAt?:string;
+  queueError?:string;
+  completedAt?:string;
   digest: Hex;
   payload: Payload;
   createdAt: string;
@@ -43,6 +47,7 @@ export class ScanStore {
     if (path !== ':memory:') mkdirSync(dirname(path), {recursive:true});
     this.db = new DatabaseSync(path);
     this.db.exec(`PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA busy_timeout = 5000;
+      CREATE TABLE IF NOT EXISTS agent_policy(agentId TEXT PRIMARY KEY,body TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS scans (
         id TEXT PRIMARY KEY, request_key TEXT UNIQUE NOT NULL, digest TEXT NOT NULL,
         incoming_candidate TEXT UNIQUE, body TEXT NOT NULL
@@ -80,9 +85,9 @@ export class ScanStore {
     return this.db.prepare("SELECT body FROM scans WHERE json_extract(body, '$.execution') = 'pending'")
       .all().map(row => parse(row.body));
   }
-  reserve(requestKey: string, digest: Hex, payload: Payload, incomingCandidate: string, agentId?:string, keyId?:string) {
+  reserve(requestKey: string, digest: Hex, payload: Payload, incomingCandidate: string, agentId?:string, keyId?:string, policyRevision?:number) {
     const scan: Scan = {
-      id: randomBytes(24).toString('base64url'), requestKey, digest, payload, incomingCandidate, agentId, keyId,
+      id: randomBytes(24).toString('base64url'), requestKey, digest, payload, incomingCandidate, agentId, keyId, policyRevision,
       createdAt: new Date().toISOString(), incoming: null, outgoingCandidate: null, outgoing: null,
       auditCandidate: null, audit: null, economicsAuditCandidate:null, economicsAudit:null, result: null, providerState:'idle',
       execution:'unsubmitted', executionHash:null, executionRaw:null, reviewId:null,
@@ -96,6 +101,7 @@ export class ScanStore {
     try {
       const original = this.get(id);
       const scan = original && update(original);
+      if (scan && scan.execution==='executed' && original?.execution!=='executed') scan.completedAt=new Date().toISOString();
       if (scan) this.db.prepare('UPDATE scans SET body = ? WHERE id = ?').run(JSON.stringify(scan), id);
       this.db.exec('COMMIT');
       return scan;

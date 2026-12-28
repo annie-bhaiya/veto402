@@ -1,6 +1,7 @@
+import {policyFor,policyCheck,policySchema,validatePolicy,submissionError} from './policy.js';
 import {createHash,randomBytes} from 'node:crypto';
 import type {Express,RequestHandler} from 'express';
-import {paymentConfigured as paymentReady} from './broker.js';
+import {view,paymentConfigured as paymentReady} from './broker.js';
 import {z} from 'zod';
 import type {Settings} from './config.js';
 import {payloadSchema,relaySelector} from './model.js';
@@ -31,7 +32,22 @@ export function installAgents(app:Express,store:ScanStore,config:Settings,operat
   app.get('/operator/agents',operator,(_req,res)=>{
     const agents=db.prepare('SELECT * FROM agents ORDER BY rowid DESC').all();
     const keys=db.prepare('SELECT id,agentId,name,prefix,createdAt,lastUsedAt,revokedAt FROM developer_keys ORDER BY rowid DESC').all();
-    res.json({agents:agents.map(a=>({...a,active:!!a.active})),keys});
+    res.json({agents:agents.map(a=>({...a,active:!!a.active,policy:policyFor(store,config,String(a.id))})),keys});
+  });
+  app.put('/operator/agents/:id/policy',operator,(req,res)=>{
+    const input=policySchema.safeParse(req.body);
+    if(!input.success){res.status(400).json({error:'Use whole non-negative amounts in wei.'});return;}
+    const error=validatePolicy(config,input.data);
+    if(error){res.status(400).json({error});return;}
+    const id=String(req.params.id);
+    const current=policyFor(store,config,id);
+    if(!db.prepare('SELECT id FROM agents WHERE id=?').get(id)){res.status(404).json({error:'Agent not found.'});return;}
+    if(current.revision!==input.data.revision){res.status(409).json({error:'Policy changed. Refresh before editing.'});return;}
+    const body=JSON.stringify({...input.data,revision:current.revision+1});
+    const saved=db.prepare(`INSERT INTO agent_policy VALUES(?,?) ON CONFLICT(agentId) DO UPDATE
+      SET body=excluded.body WHERE json_extract(agent_policy.body,'$.revision')=?`).run(id,body,current.revision);
+    if(!saved.changes){res.status(409).json({error:'Policy changed. Refresh before editing.'});return;}
+    res.json(policyFor(store,config,id));
   });
   app.post('/operator/agents',operator,(req,res)=>{
     const input=named.safeParse(req.body);
@@ -79,7 +95,7 @@ export function installAgents(app:Express,store:ScanStore,config:Settings,operat
     next();
   };
   app.get('/developer/me',developer,(_req,res)=>res.json({
-    ...res.locals.agent,chainId:84532,account:config.treasury??null,target:config.target??null,
+    ...res.locals.agent,policy:policyFor(store,config,res.locals.agent.id),chainId:84532,account:config.treasury??null,target:config.target??null,
     calldata:relaySelector,broker:config.broker??null,fee:config.fee,acceptsPayments:paymentReady(config),
   }));
   app.post('/developer/preflight',developer,async(req,res)=>{
@@ -87,7 +103,22 @@ export function installAgents(app:Express,store:ScanStore,config:Settings,operat
     if(!parsed.success||parsed.data.account!==config.treasury){
       res.status(400).json({error:'Use a valid Base Sepolia payout from the configured treasury.'});return;
     }
-    res.json(await particlePreflight(config,parsed.data));
+    const {settings,error}=policyCheck(store,config,res.locals.agent.id,parsed.data);
+    if(error){res.json({route:'blocked',simulation:'skipped',checks:[{label:'Agent policy',status:'blocked',detail:error}]});return;}
+    res.json(await particlePreflight(settings,parsed.data));
+  });
+  app.post('/developer/executions/:id',developer,(req,res)=>{
+    const agent=res.locals.agent;
+    let reason='';
+    const scan=store.change(String(req.params.id),row=>{
+      if(row.agentId!==agent.id||row.keyId!==agent.keyId)return null;
+      if(row.digest!==req.body?.digest){reason='Confirm the exact scan digest.';return null;}
+      if(row.queuedAt||row.execution!=='unsubmitted')return row;
+      reason=submissionError(store,config,row,true)??'';
+      return reason?null:{...row,queuedAt:now()};
+    });
+    if(!scan){res.status(reason?409:404).json({error:reason||'No scan for this key.'});return;}
+    res.status(202).json(view(config,scan));
   });
   return {authenticate,developer};
 }

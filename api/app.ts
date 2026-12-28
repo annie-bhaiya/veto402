@@ -1,3 +1,4 @@
+import {policyCheck} from './policy.js';
 import {installAgents} from './agents.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import express, { type ErrorRequestHandler, type RequestHandler } from 'express';
@@ -45,7 +46,9 @@ export function buildApp(config: Settings, store: ScanStore) {
         let candidate: string;
         try { candidate = paymentCandidate(paymentPayload.payload, requirements.payTo, requirements.amount); }
         catch { return {abort:true, reason:'Payment cannot be reconciled'}; }
-        const scan = store.reserve(context.key, transactionDigest(context.payload), context.payload, candidate, context.agentId, context.keyId);
+        const check=context.agentId?policyCheck(store,config,context.agentId,context.payload):null;
+        if(check?.error)return {abort:true,reason:check.error};
+        const scan = store.reserve(context.key, transactionDigest(context.payload), context.payload, candidate, context.agentId, context.keyId,check?.policy.revision);
         if (!scan) return {abort:true, reason:'Payment or idempotency key is already associated with a scan'};
         context.id = scan.id;
       })
@@ -138,6 +141,10 @@ export function buildApp(config: Settings, store: ScanStore) {
       void broker.run(existing.id);
       res.status(existing.result ? 200 : 202).json(view(config, existing));
       return;
+    }
+    if(agent){
+      const {error}=policyCheck(store,config,agent.id,parsed.data);
+      if(error){res.status(409).json({error});return;}
     }
     if (!pay || ((req.get('payment-signature') || req.get('x-payment')) && !paymentConfigured(config))) {
       res.status(503).json({error:'Paid scanning is unavailable until the broker, provider, and audit topic are configured'});

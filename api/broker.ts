@@ -1,3 +1,4 @@
+import {policyCheck} from './policy.js';
 import { createHash } from 'node:crypto';
 import { signClearance } from './clearance.js';
 import type { Settings } from './config.js';
@@ -71,7 +72,10 @@ export function createBroker(config: Settings, store: ScanStore, dependencies = 
     if (!scan.result) {
       // Give a known provider settlement time to appear in the Mirror Node.
       if (scan.outgoing && scan.outgoing.fees === undefined && Date.now() - Date.parse(scan.createdAt) < 90000) return;
-      const evaluation = await dependencies.evaluate(config, scan.payload, !!scan.providerEvidence && scan.outgoing?.fees !== undefined);
+      const check=scan.agentId?policyCheck(store,config,scan.agentId,scan.payload):null;
+      const problem=check?.error??(check&&check.policy.revision!==scan.policyRevision?'Policy changed. Run a new check.':null);
+      const evaluation = problem?{verdict:'blocked' as const,simulation:'skipped' as const,reasons:[problem],action:'Payment blocked'}:
+        await dependencies.evaluate(check?.settings??config, scan.payload, !!scan.providerEvidence && scan.outgoing?.fees !== undefined);
       const result: Result = {...evaluation, id, digest:scan.digest, scannedAt:new Date().toISOString(),
         expiresAt:new Date(Date.now() + 120000).toISOString(), providerEvidence:scan.providerEvidence};
       if (result.verdict !== 'blocked' && config.clearanceKey) result.clearance = signClearance(config.clearanceKey, result);
@@ -130,6 +134,7 @@ export function view(config: Settings, scan: Scan, operator = false) {
   const result = scan.result && {...scan.result, clearance:undefined};
   return {
     id:scan.id, agentId:scan.agentId, keyId:scan.keyId, auditId:auditId(scan), payload:scan.payload, digest:scan.digest, verdict:result?.verdict ?? null, result,
+    queuedAt:scan.queuedAt??null,queueError:scan.queueError??null,policyRevision:scan.policyRevision,
     createdAt:scan.createdAt, execution:scan.execution, reviewId:scan.reviewId, reviewReleaseAt:scan.reviewReleaseAt ?? null,
     paymentStatus:incoming ? 'confirmed' : 'reconciling',
     providerStatus:outgoing ? 'confirmed' : scan.outgoingCandidate ? 'reconciling' : scan.result ? 'unavailable' : 'pending',
