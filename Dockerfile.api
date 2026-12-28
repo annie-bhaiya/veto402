@@ -4,6 +4,7 @@ COPY package.json package-lock.json ./
 RUN npm ci
 COPY tsconfig.json ./
 COPY api api
+COPY sdk/src sdk/src
 COPY scripts scripts
 COPY tests tests
 COPY web/src/transaction.ts web/src/transaction.ts

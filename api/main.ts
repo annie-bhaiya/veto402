@@ -24,7 +24,7 @@ function serveDashboard(directory: string) {
   });
   dashboard.use('/api', app, (_req, res) => res.status(404).json({error:'API route not found'}));
   dashboard.use(express.static(root));
-  dashboard.get(['/', '/wallet', '/scan', '/scan/:reference', '/activity', '/treasury', '/demo'], (_req, res) => {
+  dashboard.get(['/', '/agents', '/developers', '/wallet', '/scan', '/scan/:reference', '/activity', '/treasury', '/demo'], (_req, res) => {
     res.sendFile('index.html', {root});
   });
   return dashboard;

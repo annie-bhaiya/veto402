@@ -8,6 +8,8 @@ import type { Hex } from 'viem';
 export type Scan = {
   id: string;
   requestKey: string;
+  agentId?: string;
+  keyId?: string;
   digest: Hex;
   payload: Payload;
   createdAt: string;
@@ -78,9 +80,9 @@ export class ScanStore {
     return this.db.prepare("SELECT body FROM scans WHERE json_extract(body, '$.execution') = 'pending'")
       .all().map(row => parse(row.body));
   }
-  reserve(requestKey: string, digest: Hex, payload: Payload, incomingCandidate: string) {
+  reserve(requestKey: string, digest: Hex, payload: Payload, incomingCandidate: string, agentId?:string, keyId?:string) {
     const scan: Scan = {
-      id: randomBytes(24).toString('base64url'), requestKey, digest, payload, incomingCandidate,
+      id: randomBytes(24).toString('base64url'), requestKey, digest, payload, incomingCandidate, agentId, keyId,
       createdAt: new Date().toISOString(), incoming: null, outgoingCandidate: null, outgoing: null,
       auditCandidate: null, audit: null, economicsAuditCandidate:null, economicsAudit:null, result: null, providerState:'idle',
       execution:'unsubmitted', executionHash:null, executionRaw:null, reviewId:null,

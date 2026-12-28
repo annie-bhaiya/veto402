@@ -4,5 +4,5 @@
     "esModuleInterop": true, "skipLibCheck": true, "outDir": "dist",
     "rootDir": ".", "resolveJsonModule": true, "types": ["node"]
   },
-  "include": ["api/**/*.ts", "scripts/**/*.ts", "tests/**/*.ts"]
+  "include": ["sdk/src/**/*.ts", "api/**/*.ts", "scripts/**/*.ts", "tests/**/*.ts"]
 }

@@ -1,3 +1,4 @@
+import {installAgents} from './agents.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import express, { type ErrorRequestHandler, type RequestHandler } from 'express';
 import { HTTPFacilitatorClient, x402HTTPResourceServer, x402ResourceServer } from '@x402/core/server';
@@ -25,8 +26,16 @@ export function buildApp(config: Settings, store: ScanStore) {
     res.setHeader('X-Content-Type-Options','nosniff');
     next();
   });
+  const auth: RequestHandler = (req,res,next) => {
+    if (!config.operator || !matches(req.get('authorization') ?? '', 'Bearer ' + config.operator)) {
+      res.status(401).json({error:'Operator token required'});
+      return;
+    }
+    next();
+  };
+  const agents=installAgents(app,store,config,auth);
   const broker = createBroker(config, store);
-  const session = new AsyncLocalStorage<{payload:Payload; key:string; id?:string}>();
+  const session = new AsyncLocalStorage<{payload:Payload; key:string; id?:string; agentId?:string; keyId?:string}>();
   const pay = config.broker ? (() => {
     const resource = new x402ResourceServer(new HTTPFacilitatorClient({url:config.facilitator, timeoutMs:7500}))
       .register(network, new ExactHederaScheme())
@@ -36,7 +45,7 @@ export function buildApp(config: Settings, store: ScanStore) {
         let candidate: string;
         try { candidate = paymentCandidate(paymentPayload.payload, requirements.payTo, requirements.amount); }
         catch { return {abort:true, reason:'Payment cannot be reconciled'}; }
-        const scan = store.reserve(context.key, transactionDigest(context.payload), context.payload, candidate);
+        const scan = store.reserve(context.key, transactionDigest(context.payload), context.payload, candidate, context.agentId, context.keyId);
         if (!scan) return {abort:true, reason:'Payment or idempotency key is already associated with a scan'};
         context.id = scan.id;
       })
@@ -108,14 +117,19 @@ export function buildApp(config: Settings, store: ScanStore) {
     res.json(proof);
   });
 
-  app.post('/scan', (req,res,next) => {
+  app.post('/scan', (req,res,next)=>req.get('authorization')!==undefined?agents.developer(req,res,next):next(), (req,res,next) => {
     const parsed = payloadSchema.safeParse(req.body);
     const key = requestKey.safeParse(req.get('idempotency-key'));
     if (!parsed.success || !key.success) {
       res.status(400).json({error:parsed.success ? 'Supply a random Idempotency-Key of at least 32 characters' : 'Invalid Base Sepolia payload'});
       return;
     }
-    const existing = store.byKey(key.data);
+    const agent=res.locals.agent;
+    if(agent && parsed.data.account!==config.treasury){
+      res.status(400).json({error:'Use the configured treasury account.'});return;
+    }
+    const scopedKey=agent ? agent.id+':'+key.data : key.data;
+    const existing = store.byKey(scopedKey);
     if (existing) {
       if (existing.digest !== transactionDigest(parsed.data)) {
         res.status(409).json({error:'This idempotency key is bound to another transaction'});
@@ -129,7 +143,7 @@ export function buildApp(config: Settings, store: ScanStore) {
       res.status(503).json({error:'Paid scanning is unavailable until the broker, provider, and audit topic are configured'});
       return;
     }
-    return session.run({payload:parsed.data, key:key.data}, () => pay(req,res,next));
+    return session.run({payload:parsed.data, key:scopedKey,agentId:agent?.id,keyId:agent?.keyId}, () => pay(req,res,next));
   }, (_req,res) => {
     const id = session.getStore()?.id;
     if (!id) {
@@ -141,19 +155,14 @@ export function buildApp(config: Settings, store: ScanStore) {
   app.get('/scans/:id', (req,res) => {
     const id = req.params.id;
     const scan = idPattern.test(id) ? store.get(id) : null;
-    if (!scan) {
+    const header=req.get('authorization')??'';
+    const operator=config.operator && matches(header,'Bearer '+config.operator);
+    if (!scan || (scan.agentId && !operator && agents.authenticate(header)?.id!==scan.agentId)) {
       res.status(404).json({error:'Scan reference was not found'});
       return;
     }
     res.json(view(config, scan));
   });
-  const auth: RequestHandler = (req,res,next) => {
-    if (!config.operator || !matches(req.get('authorization') ?? '', 'Bearer ' + config.operator)) {
-      res.status(401).json({error:'Operator token required'});
-      return;
-    }
-    next();
-  };
   app.get('/operator/activity', auth, (_req,res) => res.json(store.list().map(scan => view(config, scan, true))));
   app.get('/operator/treasury', auth, async (_req,res) => {
     try { res.json({policy:await treasuryPolicy(config)}); }

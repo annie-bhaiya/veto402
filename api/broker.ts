@@ -129,7 +129,7 @@ export function view(config: Settings, scan: Scan, operator = false) {
   const explorerTopic = config.topic ? hashscan + '/topic/' + config.topic : null;
   const result = scan.result && {...scan.result, clearance:undefined};
   return {
-    id:scan.id, auditId:auditId(scan), payload:scan.payload, digest:scan.digest, verdict:result?.verdict ?? null, result,
+    id:scan.id, agentId:scan.agentId, keyId:scan.keyId, auditId:auditId(scan), payload:scan.payload, digest:scan.digest, verdict:result?.verdict ?? null, result,
     createdAt:scan.createdAt, execution:scan.execution, reviewId:scan.reviewId, reviewReleaseAt:scan.reviewReleaseAt ?? null,
     paymentStatus:incoming ? 'confirmed' : 'reconciling',
     providerStatus:outgoing ? 'confirmed' : scan.outgoingCandidate ? 'reconciling' : scan.result ? 'unavailable' : 'pending',
