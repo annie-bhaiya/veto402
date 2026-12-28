@@ -1,3 +1,4 @@
+import {selected} from '../api/networks.js';
 import { readFileSync } from 'node:fs';
 import { idSchema, required } from '../api/config.js';
 import { makePayer } from '../api/hedera.js';
@@ -17,7 +18,7 @@ const account = idSchema.parse(required('PAYER_HEDERA_ACCOUNT'));
 const payTo = idSchema.parse(payToInput);
 if (account === payTo) throw new Error('Payer must be independent of the broker account');
 const payer = makePayer(account, required('PAYER_HEDERA_KEY'), payTo, uint.parse(maxInput), {
-  onePayment:true, expectedUrl:url.href,
+  network:selected.network,onePayment:true, expectedUrl:url.href,
 });
 console.log('Idempotency key:', keyOption);
 const response = await payer.fetch(url.href, {method:'POST', signal:AbortSignal.timeout(35000),

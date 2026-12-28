@@ -1,3 +1,4 @@
+import {selected} from './networks.js';
 import {policyFor,policyCheck,policySchema,validatePolicy,submissionError} from './policy.js';
 import {createHash,randomBytes} from 'node:crypto';
 import type {Express,RequestHandler} from 'express';
@@ -67,7 +68,7 @@ export function installAgents(app:Express,store:ScanStore,config:Settings,operat
   app.post('/operator/agents/:id/keys',operator,(req,res)=>{
     const input=named.safeParse(req.body);
     if(!input.success){res.status(400).json({error:'Enter a key label of 1 to 64 printable characters.'});return;}
-    const secret='veto_test_'+randomBytes(32).toString('base64url');
+    const secret=(selected.live?'veto_live_':'veto_test_')+randomBytes(32).toString('base64url');
     const keyId=id();
     const result=db.prepare(`INSERT INTO developer_keys(id,agentId,name,digest,prefix,createdAt)
       SELECT ?,id,?,?,?,? FROM agents WHERE id=? AND active=1`)
@@ -81,7 +82,7 @@ export function installAgents(app:Express,store:ScanStore,config:Settings,operat
     res.json({revoked:true});
   });
   function authenticate(header?:string){
-    if(!header || !/^Bearer veto_test_[A-Za-z0-9_-]{43}$/.test(header))return;
+    if(!header || !header.startsWith(selected.live?'Bearer veto_live_':'Bearer veto_test_')||!/^Bearer veto_(?:test|live)_[A-Za-z0-9_-]{43}$/.test(header))return;
     const row=db.prepare(`SELECT k.id AS keyId,a.id,a.name FROM developer_keys k JOIN agents a ON a.id=k.agentId
       WHERE digest=? AND revokedAt IS NULL AND a.active=1`).get(hash(header.slice(7)));
     if(!row)return;
@@ -95,13 +96,13 @@ export function installAgents(app:Express,store:ScanStore,config:Settings,operat
     next();
   };
   app.get('/developer/me',developer,(_req,res)=>res.json({
-    ...res.locals.agent,policy:policyFor(store,config,res.locals.agent.id),chainId:84532,account:config.treasury??null,target:config.target??null,
+    ...res.locals.agent,policy:policyFor(store,config,res.locals.agent.id),chainId:selected.info.id,chainName:selected.info.name,network:selected.network,account:config.treasury??null,target:config.target??null,
     calldata:relaySelector,broker:config.broker??null,fee:config.fee,acceptsPayments:paymentReady(config),
   }));
   const preflight:RequestHandler=async(req,res)=>{
     const parsed=payloadSchema.safeParse(req.body);
     if(!parsed.success||parsed.data.account!==config.treasury){
-      res.status(400).json({error:'Use a valid Base Sepolia payout from the configured treasury.'});return;
+      res.status(400).json({error:'Use a valid payout from the configured treasury.'});return;
     }
     const {settings,error}=policyCheck(store,config,res.locals.agent.id,parsed.data);
     if(error){res.json({route:'blocked',simulation:'skipped',checks:[{label:'Agent policy',status:'blocked',detail:error}]});return;}

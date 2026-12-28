@@ -3,7 +3,7 @@ import { createClientHederaSigner, getNetForAccount, inspectHederaTransaction, i
 import { ExactHederaScheme } from '@x402/hedera/exact/client';
 import { x402Client, x402HTTPClient } from '@x402/core/client';
 import { wrapFetchWithPayment } from '@x402/fetch';
-const network='hedera:testnet', asset='0.0.0';
+const asset='0.0.0';
 const idPattern = /^\d+\.\d+\.\d+@\d+\.\d+$/;
 export type Candidate = { tx: string; payer: string; payTo: string; amount: string };
 
@@ -20,10 +20,12 @@ export function paymentCandidate(payload: unknown, payTo: string, amount: string
   throw new Error('Unsupported Hedera payment payload');
 }
 export function makePayer(account: string, key: string, payTo: string, max: string, options: {
+  network?:'hedera:mainnet'|'hedera:testnet';
   record?: (candidate: string) => void;
   expectedUrl?: string;
   onePayment?: boolean;
 } = {}) {
+  const network=options.network??'hedera:testnet';
   const signer = createClientHederaSigner(account, PrivateKey.fromStringECDSA(key), { network });
   const client = new x402Client().register(network, new ExactHederaScheme(signer))
     .setSpendControls({ allowedAssets:[{ network, asset, maxAmountPerPayment:max }] })

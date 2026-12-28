@@ -1,3 +1,4 @@
+import {selected} from './networks.js';
 import {policyCheck} from './policy.js';
 import { createHash } from 'node:crypto';
 import { signClearance } from './clearance.js';
@@ -15,7 +16,7 @@ export const paymentConfigured = (config: Settings) =>
 export async function purchase(config: Settings, store: ScanStore, scan: Scan) {
   if (!config.broker || !config.brokerKey || !config.providerPayTo || !config.providerMax || !config.providerUrl) return;
   const payer = makePayer(config.broker, config.brokerKey, config.providerPayTo, config.providerMax, {
-    expectedUrl:config.providerUrl, onePayment:true,
+    network:selected.network,expectedUrl:config.providerUrl, onePayment:true,
     record:candidate => {
       const saved = store.change(scan.id, row => row.outgoingCandidate ? null : {...row, outgoingCandidate:candidate});
       if (!saved) throw new Error('A purchase has already been prepared');
@@ -32,7 +33,7 @@ export async function purchase(config: Settings, store: ScanStore, scan: Scan) {
 }
 const auditId = (scan: Scan) => createHash('sha256').update('veto402-audit-v1:' + scan.id).digest('hex');
 const baseAudit = (scan: Scan) => ({
-  v:1, scanId:auditId(scan), digest:scan.digest, verdict:scan.result?.verdict, asset,
+  v:1,chainId:scan.payload.chainId,network:selected.network, scanId:auditId(scan), digest:scan.digest, verdict:scan.result?.verdict, asset,
   incoming:scan.incoming && [scan.incoming.id, scan.incoming.amount, scan.incoming.fees],
   outgoing:scan.outgoing?.fees !== undefined ? [scan.outgoing.id, scan.outgoing.amount, scan.outgoing.fees] : null,
   outgoingOutcome:scan.outgoing?.fees !== undefined ? 'confirmed' : scan.outgoingCandidate ? 'unreconciled' : 'unavailable',
@@ -133,7 +134,7 @@ export function view(config: Settings, scan: Scan, operator = false) {
   const explorerTopic = config.topic ? hashscan + '/topic/' + config.topic : null;
   const result = scan.result && {...scan.result, clearance:undefined};
   return {
-    id:scan.id, agentId:scan.agentId, keyId:scan.keyId, auditId:auditId(scan), payload:scan.payload, digest:scan.digest, verdict:result?.verdict ?? null, result,
+    id:scan.id, network:selected.network, agentId:scan.agentId, keyId:scan.keyId, auditId:auditId(scan), payload:scan.payload, digest:scan.digest, verdict:result?.verdict ?? null, result,
     queuedAt:scan.queuedAt??null,queueError:scan.queueError??null,policyRevision:scan.policyRevision,
     createdAt:scan.createdAt, execution:scan.execution, reviewId:scan.reviewId, reviewReleaseAt:scan.reviewReleaseAt ?? null,
     paymentStatus:incoming ? 'confirmed' : 'reconciling',

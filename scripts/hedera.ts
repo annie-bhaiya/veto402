@@ -1,3 +1,4 @@
+import {selected} from '../api/networks.js';
 import { Client, PrivateKey, TopicCreateTransaction } from '@hiero-ledger/sdk';
 import { required, settings } from '../api/config.js';
 import { makePayer, providerObservation, providerRequest, reconcileTransfer } from '../api/hedera.js';
@@ -8,7 +9,7 @@ const task = process.argv[2];
 if (task === 'topic') {
   const account = required('BROKER_HEDERA_ACCOUNT');
   const key = PrivateKey.fromStringECDSA(required('BROKER_HEDERA_KEY'));
-  const hedera = Client.forTestnet().setOperator(account,key).setRequestTimeout(8000);
+  const hedera = (selected.fee==='mainnet'?Client.forMainnet():Client.forTestnet()).setOperator(account,key).setRequestTimeout(8000);
   try {
     const response = await new TopicCreateTransaction().setTopicMemo('veto402 scan audit')
       .setSubmitKey(key.publicKey).setMaxAttempts(1).execute(hedera);
@@ -22,7 +23,7 @@ if (task === 'topic') {
   const account = required('BROKER_HEDERA_ACCOUNT');
   let candidate: string | undefined;
   const payer = makePayer(account, required('BROKER_HEDERA_KEY'), payTo, required('PROVIDER_MAX_TINYBARS'), {
-    expectedUrl:url, onePayment:true, record:value => {
+    expectedUrl:url, network:selected.network,onePayment:true, record:value => {
       candidate = value;
       console.log('Reconciliation fingerprint:', value);
     },

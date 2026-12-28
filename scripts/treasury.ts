@@ -1,3 +1,4 @@
+import {selected,requiredRpc} from '../api/networks.js';
 import {nextExecution,submissionError} from '../api/policy.js';
 import {reconcileExecution} from '../api/execution.js';
 import { readInnerOutcomes, TxStatus, txIdFromReceipt, GUARD_CONTROLLER_FUNCTION_SELECTORS as GS } from '@bloxchain/sdk';
@@ -12,7 +13,7 @@ import { explorer, getClient, metaData, wallet, type Signer } from './chain.js';
 const config = settings();
 const [command, arg, supplied] = process.argv.slice(2);
 const client = getClient();
-const rpc = required('BASE_SEPOLIA_RPC_URL');
+const rpc = requiredRpc();
 const treasury = address.parse(required('TREASURY_ACCOUNT'));
 const agentAddress = address.parse(required('TREASURY_AGENT'));
 const target = address.parse(required('TREASURY_TARGET'));
@@ -108,7 +109,7 @@ if(command==='worker'){
   process.once('SIGINT',()=>{stopping=true;});
   process.once('SIGTERM',()=>{stopping=true;});
   try{
-    console.log('Watching explicitly queued Base Sepolia payments.');
+    console.log('Watching explicitly queued '+selected.info.name+' payments.');
     while(!stopping){
       for(const pending of store.pendingExecution())await reconcileExecution(config,store,pending).catch(()=>{});
       const job=nextExecution(store,config);
@@ -152,6 +153,7 @@ if(command==='worker'){
   } finally { store.close(); }
   console.log(JSON.stringify({status,reviewId:arg,receipt:explorer(hash)},null,2));
 } else if (command === 'allowed-demo' || command === 'rejected-demo' || command === 'over-cap-demo' || command === 'review-demo') {
+  if(selected.live)throw Error('Demo transactions are disabled on mainnet.');
   const {agent,submitter} = actors();
   const reject = command === 'rejected-demo';
   const over = command === 'over-cap-demo';
@@ -161,7 +163,7 @@ if(command==='worker'){
   if (value <= 0n || (over ? value <= cap : value > cap)) throw new Error('Amount does not match this demo’s expected cap outcome');
   const destination = reject ? address.parse(required('TREASURY_DENIED_TARGET')) : target;
   if (reject && destination === target) throw new Error('Choose a different, unapproved demonstration target');
-  const payload = payloadSchema.parse({chainId:84532,account:treasury,target:destination,calldata:relaySelector,value:value.toString()});
+  const payload = payloadSchema.parse({chainId:selected.info.id,account:treasury,target:destination,calldata:relaySelector,value:value.toString()});
   const recipient = await client.readContract({address:target,abi:relayAbi,functionName:'recipient'});
   const relevant = reject ? destination : recipient;
   const before = await client.getBalance({address:relevant});

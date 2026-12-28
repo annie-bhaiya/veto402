@@ -7,6 +7,7 @@ COPY api api
 COPY sdk/src sdk/src
 COPY scripts scripts
 COPY tests tests
+COPY web/src/networks.ts web/src/networks.ts
 COPY web/src/transaction.ts web/src/transaction.ts
 COPY contracts contracts
 RUN npm run build:api

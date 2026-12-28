@@ -1,3 +1,4 @@
+import {selected} from './networks.js';
 import { readFileSync } from 'node:fs';
 import { z } from 'zod';
 import { address, uint } from './model.js';
@@ -33,11 +34,13 @@ export function settings() {
     target: optional('TREASURY_TARGET'), cap: optional('TREASURY_CAP_WEI'),
     reviewAbove: optional('TREASURY_REVIEW_ABOVE_WEI'),
     owner: optional('TREASURY_REVIEWER'), deniedTarget: optional('TREASURY_DENIED_TARGET'),
-    rpc: optional('BASE_SEPOLIA_RPC_URL'),
+    rpc: selected.rpc,
   });
   if (raw.providerUrl && new URL(raw.providerUrl).protocol !== 'https:') throw new Error('PROVIDER_URL must use HTTPS');
   if (raw.providerPayTo && raw.providerPayTo === raw.broker) throw new Error('Provider and broker must be distinct');
   if (raw.cap && raw.reviewAbove && BigInt(raw.reviewAbove) > BigInt(raw.cap)) throw new Error('Review threshold exceeds cap');
+  if(selected.fee==='mainnet'&&raw.broker&&!optional('BLOCKY402_URL'))throw Error('Provide a mainnet Hedera x402 facilitator in BLOCKY402_URL');
+  if(selected.live&&raw.rpc&&!raw.rpc.startsWith('https://'))throw Error('Live deployments require an HTTPS RPC');
   const operator = secret('OPERATOR_TOKEN');
   const clearanceKey = secret('CLEARANCE_KEY');
   for (const key of [operator, clearanceKey]) {
@@ -47,8 +50,8 @@ export function settings() {
   return {
     ...raw, operator, clearanceKey,
     facilitator: optional('BLOCKY402_URL') ?? 'https://api.testnet.blocky402.com',
-    mirror: optional('HEDERA_MIRROR_URL') ?? 'https://testnet.mirrornode.hedera.com',
-    brokerKey: secret('BROKER_HEDERA_KEY'), state: optional('STATE_PATH') ?? 'data/veto.sqlite',
+    mirror: optional('HEDERA_MIRROR_URL') ?? 'https://'+selected.fee+'.mirrornode.hedera.com',
+    brokerKey: secret('BROKER_HEDERA_KEY'), state: optional('STATE_PATH') ?? (selected.profile==='84532/testnet'?'data/veto.sqlite':'data/veto-'+selected.info.id+'-'+selected.fee+'.sqlite'),
     port: Number(optional('PORT') ?? 8080),
   };
 }

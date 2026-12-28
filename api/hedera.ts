@@ -1,3 +1,4 @@
+import {selected} from './networks.js';
 import { createHash } from 'node:crypto';
 import { Client, PrivateKey, TopicMessageSubmitTransaction, Transaction, TransactionId } from '@hiero-ledger/sdk';
 import type {Candidate} from '../sdk/src/payer.js';
@@ -55,7 +56,7 @@ export async function publishHcs(config: Settings, body: object, reserve: (candi
   const message = JSON.stringify(body);
   if (Buffer.byteLength(message) > 1024) throw new Error('HCS record exceeds one message');
   const key = PrivateKey.fromStringECDSA(config.brokerKey);
-  const client = Client.forTestnet().setOperator(config.broker, key).setRequestTimeout(7500);
+  const client = (selected.fee==='mainnet'?Client.forMainnet():Client.forTestnet()).setOperator(config.broker, key).setRequestTimeout(7500);
   try {
     let transaction: Transaction;
     if (prepared) {
@@ -78,6 +79,7 @@ export async function publishHcs(config: Settings, body: object, reserve: (candi
     client.close();
   }
 }
+const market=({1:'ethereum',11155111:'ethereum',84532:'base',8453:'base',10:'optimism',11155420:'optimism',42161:'arbitrum',421614:'arbitrum'} as const)[selected.info.id];
 export async function providerObservation(response: Response) {
   if (!response.ok || !response.headers.get('content-type')?.includes('json') || !response.body) throw new Error('Provider data unavailable');
   const reader = response.body.getReader();
@@ -98,9 +100,9 @@ export async function providerObservation(response: Response) {
   const text = data.assessment ?? data.answer;
   if (!text) throw new Error('Provider returned no liquidation assessment');
   return {sha256:createHash('sha256').update(body).digest('hex'),
-    observation:'WETH liquidation context on Base mainnet · ' + text};
+    observation:'WETH liquidation context on '+market+' mainnet · ' + text};
 }
 export const providerRequest = {
   method:'POST', headers:{accept:'application/json','content-type':'application/json'},
-  body:JSON.stringify({asset:'WETH',chain:'base'}),
+  body:JSON.stringify({asset:'WETH',chain:market}),
 };

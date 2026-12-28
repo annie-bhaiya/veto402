@@ -1,3 +1,4 @@
+import {selected} from './networks.js';
 import {policyCheck} from './policy.js';
 import {installAgents} from './agents.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
@@ -59,7 +60,7 @@ export function buildApp(config: Settings, store: ScanStore,verify=verifySession
         accepts:{scheme:'exact', network, payTo:config.broker!,
           price:{asset, amount:config.fee}, maxTimeoutSeconds:90,
           extra:{assetTransferMethod:'cryptoTransfer', paymentFlow:'upfront'}},
-        description:'veto402 Base Sepolia transaction risk scan',
+        description:'veto402 '+selected.info.name+' transaction risk scan',
         mimeType:'application/json',
         unpaidResponseBody:() => ({contentType:'application/json',
           body:{status:'payment required', providerConfigured:paymentConfigured(config)}}),
@@ -76,24 +77,25 @@ export function buildApp(config: Settings, store: ScanStore,verify=verifySession
     res.json({status:'ready'});
   });
   app.get('/config', (_req,res) => res.json({
-    network, asset, fee:config.fee, broker:config.broker ?? null, acceptsPayments:paymentConfigured(config),
+    chainId:selected.info.id,chainName:selected.info.name,network, asset, fee:config.fee, broker:config.broker ?? null, acceptsPayments:paymentConfigured(config),
     account:config.treasury ?? null, target:config.target ?? null, deniedTarget:config.deniedTarget ?? null,
     agent:config.agent ?? null, selector:relaySelector,
     sampleValue:config.reviewAbove === '0' ? '1' : (config.reviewAbove ?? '1'),
     cap:config.cap ?? null, reviewAbove:config.reviewAbove ?? null,
     submitter:config.submitter ?? null, reviewer:config.owner ?? null, recipient:config.recipient ?? null,
     provider:config.providerPayTo ?? null, topic:config.topic ?? null,
-    recording:demoDeployment,
+    recording:selected.profile==='84532/testnet'?demoDeployment:undefined,
   }));
   app.post('/demo/preflight', async (req,res) => {
     const parsed = payloadSchema.safeParse(req.body);
     if (!parsed.success || parsed.data.account !== config.treasury) {
-      res.status(400).json({error:'Use a payout from the configured Base Sepolia treasury.'});
+      res.status(400).json({error:'Use a payout from the configured '+selected.info.name+' treasury.'});
       return;
     }
     res.json(await particlePreflight(config,parsed.data));
   });
   app.post('/demo/proof', async (req,res) => {
+    if(selected.profile!=='84532/testnet'){res.status(404).json({error:'Recording available on the Base Sepolia demo only.'});return;}
     const parsed = z.strictObject({kind:z.enum(['allowed','rejected']),hash:z.string().regex(/^0x[a-fA-F0-9]{64}$/)}).safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({error:'Choose a demo action and enter its full Base Sepolia transaction hash.'});
@@ -118,7 +120,7 @@ export function buildApp(config: Settings, store: ScanStore,verify=verifySession
     const parsed = payloadSchema.safeParse(req.body);
     const key = requestKey.safeParse(req.get('idempotency-key'));
     if (!parsed.success || !key.success) {
-      res.status(400).json({error:parsed.success ? 'Supply a random Idempotency-Key of at least 32 characters' : 'Invalid Base Sepolia payload'});
+      res.status(400).json({error:parsed.success ? 'Supply a random Idempotency-Key of at least 32 characters' : 'Invalid payload for '+selected.info.name+''});
       return;
     }
     const agent=res.locals.agent;
@@ -157,7 +159,7 @@ export function buildApp(config: Settings, store: ScanStore,verify=verifySession
     const id = req.params.id;
     const scan = idPattern.test(id) ? store.get(id) : null;
     const header=req.get('authorization')??'';
-    const operator=scan?.agentId && !header.startsWith('Bearer veto_test_') && (await identify(header))?.linked;
+    const operator=scan?.agentId && !header.startsWith('Bearer veto_') && (await identify(header))?.linked;
     if (!scan || (scan.agentId && !operator && agents.authenticate(header)?.id!==scan.agentId)) {
       res.status(404).json({error:'Scan reference was not found'});
       return;
@@ -167,7 +169,7 @@ export function buildApp(config: Settings, store: ScanStore,verify=verifySession
   app.get('/operator/activity', auth, (_req,res) => res.json(store.list().map(scan => view(config, scan, true))));
   app.get('/operator/treasury', auth, async (_req,res) => {
     try { res.json({policy:await treasuryPolicy(config)}); }
-    catch { res.status(503).json({error:'The deployed treasury policy could not be verified on Base Sepolia'}); }
+    catch { res.status(503).json({error:'The deployed treasury policy could not be verified on '+selected.info.name+''}); }
   });
   const handler: ErrorRequestHandler = (error, _req, res, next) => {
     if (res.headersSent) { next(error); return; }

@@ -1,3 +1,4 @@
+import {selected} from './networks.js';
 import { ENGINE_BLOX_EVENTS_ABI, readInnerOutcomes, TxStatus, txIdFromReceipt } from '@bloxchain/sdk';
 import { parseEventLogs, type TransactionReceipt } from 'viem';
 import type { Settings } from './config.js';
@@ -21,7 +22,7 @@ export function recordExecutionReceipt(store: ScanStore, scan: Scan, receipt: Tr
   } : row);
 }
 export async function reconcileExecution(config: Settings, store: ScanStore, scan: Scan) {
-  if (!config.rpc || !scan.executionHash || scan.payload.account !== config.treasury) return;
+  if (scan.payload.chainId!==selected.info.id || !config.rpc || !scan.executionHash || scan.payload.account !== config.treasury) return;
   const client = chainClient(config.rpc);
   await assertChain(client);
   if (scan.execution === 'pending') {

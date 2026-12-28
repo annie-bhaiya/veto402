@@ -1,3 +1,4 @@
+import {selected} from './networks.js';
 import { ABIS, readInnerOutcomes, TxStatus, TxAction, GUARD_CONTROLLER_FUNCTION_SELECTORS as GS } from '@bloxchain/sdk';
 import { BaseError, ContractFunctionRevertedError, createPublicClient, decodeFunctionData, http, keccak256, parseAbi,
   parseEventLogs, toBytes, TransactionNotFoundError, TransactionReceiptNotFoundError, type Address, type Hex, type TransactionReceipt } from 'viem';
@@ -25,11 +26,11 @@ export function payoutEvent(receipt: TransactionReceipt, payload: Pick<Payload,'
     .find(log => log.args.amount === BigInt(payload.value));
 }
 export const chainClient = (url?: string) => createPublicClient({
-  transport:http(url ?? 'https://sepolia.base.org', {timeout:6000, retryCount:0}),
+  transport:http(url ?? selected.info.rpc, {timeout:6000, retryCount:0}),
 });
 export type ChainClient = ReturnType<typeof chainClient>;
 export async function assertChain(client: ChainClient) {
-  if (await client.getChainId() !== chainId) throw new Error('RPC is not Base Sepolia');
+  if (await client.getChainId() !== chainId) throw new Error('RPC does not match '+selected.info.name);
 }
 export const parts = (payload: Payload) => ({
   selector:(payload.calldata.length >= 10 ? payload.calldata.slice(0, 10) : '0x00000000') as Hex,
@@ -59,12 +60,12 @@ export async function particlePreflight(config: Settings, payload: Payload) {
     'The request uses the configured treasury and payout selector.','The request does not match the treasury, payout selector or positive value requirement.');
   if (checks[0].status === 'blocked') return result('skipped');
   if (!config.rpc || !config.agent || !config.target || !config.cap) {
-    checks.push({label:'Base Sepolia access',status:'unavailable',detail:'Treasury policy or RPC settings are incomplete.'});
+    checks.push({label:'Treasury network access',status:'unavailable',detail:'Treasury policy or RPC settings are incomplete.'});
     return result('unavailable');
   }
   const wallet = review ? config.owner : config.submitter;
   const client = chainClient(config.rpc);
-  let checkpoint = 'Base Sepolia policy reads';
+  let checkpoint = 'Treasury network policy reads';
   try {
     await assertChain(client);
     const blockNumber = await client.getBlockNumber();
@@ -120,7 +121,7 @@ export async function particlePreflight(config: Settings, payload: Payload) {
   } catch (error) {
     const reverted = checkpoint === 'Treasury funds and payout simulation' && error instanceof Error && /revert/i.test(error.message);
     checks.push({label:checkpoint,status:reverted?'blocked':'unavailable',
-      detail:reverted ? 'The contract reverted in read-only simulation.' : 'The Base Sepolia RPC could not verify this step.'});
+      detail:reverted ? 'The contract reverted in read-only simulation.' : 'The Treasury network RPC could not verify this step.'});
     return result(reverted ? 'reverted' : 'unavailable');
   }
 }

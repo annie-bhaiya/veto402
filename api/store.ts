@@ -1,3 +1,4 @@
+import {selected} from './networks.js';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
@@ -46,6 +47,13 @@ export class ScanStore {
   constructor(path: string) {
     if (path !== ':memory:') mkdirSync(dirname(path), {recursive:true});
     this.db = new DatabaseSync(path);
+    const legacy=this.db.prepare("SELECT 1 FROM sqlite_master WHERE name='scans'").get();
+    this.db.exec('CREATE TABLE IF NOT EXISTS deployment_network (id INTEGER PRIMARY KEY CHECK(id=1), profile TEXT NOT NULL)');
+    this.db.prepare('INSERT OR IGNORE INTO deployment_network VALUES(1,?)').run(legacy?'84532/testnet':selected.profile);
+    if(this.db.prepare('SELECT profile FROM deployment_network WHERE id=1').get()?.profile!==selected.profile){
+      this.db.close();
+      throw Error('This database belongs to another network pair. Use a separate STATE_PATH.');
+    }
     this.db.exec(`PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA busy_timeout = 5000;
       CREATE TABLE IF NOT EXISTS agent_policy(agentId TEXT PRIMARY KEY,body TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS scans (

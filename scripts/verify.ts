@@ -3,7 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { decodePaymentRequiredHeader } from '@x402/core/http';
 import { idSchema, settings } from '../api/config.js';
 import { mirrorJson, mirrorTransaction, providerRequest } from '../api/hedera.js';
-import { asset, network, payloadSchema, relaySelector, transactionLink } from '../api/model.js';
+import { asset, chainId, network, payloadSchema, relaySelector, transactionLink } from '../api/model.js';
 
 const [task,origin='http://localhost:8088',id] = process.argv.slice(2);
 if (task === 'smoke') {
@@ -14,7 +14,7 @@ if (task === 'smoke') {
     if (!path.startsWith('/api')) assert.match(await result.text(),/<title>veto402/);
   }
   assert.equal((await fetch(origin+'/api/operator/activity')).status,401);
-  const payload = payloadSchema.parse({chainId:84532,
+  const payload = payloadSchema.parse({chainId,
     account:config.account ?? '0x1111111111111111111111111111111111111111',
     target:config.target ?? '0x2222222222222222222222222222222222222222',calldata:relaySelector,value:'1'});
   const quote = await fetch(origin+'/api/scan',{method:'POST',headers:{'content-type':'application/json',

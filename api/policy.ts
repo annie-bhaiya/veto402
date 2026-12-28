@@ -1,3 +1,4 @@
+import {selected} from './networks.js';
 import {z} from 'zod';
 import {relaySelector,uint,transactionDigest,type Payload} from './model.js';
 import type {Settings} from './config.js';
@@ -40,7 +41,7 @@ export function policyCheck(store:ScanStore,config:Settings,agentId:string,paylo
   const policy=policyFor(store,config,agentId);
   const value=BigInt(payload.value);
   let error=validatePolicy(config,policy);
-  if(!error&&(payload.account!==config.treasury||payload.target!==config.target||payload.calldata!==relaySelector||value<=0n))
+  if(!error&&(payload.chainId!==selected.info.id||payload.account!==config.treasury||payload.target!==config.target||payload.calldata!==relaySelector||value<=0n))
     error='Use the approved supplier contract and a positive ETH payout.';
   if(!error&&value>BigInt(policy.maximum))error='Amount exceeds the agent payment maximum.';
   if(!error&&value+BigInt(policy.used)>BigInt(policy.daily))error='Amount exceeds the remaining 24-hour budget.';
@@ -51,7 +52,7 @@ export function submissionError(store:ScanStore,config:Settings,scan:Scan,automa
   const result=scan.result;
   const digest=transactionDigest(scan.payload);
   const key=config.clearanceKey;
-  if(!key||!result||!scan.audit||result.id!==scan.id||scan.digest!==digest||result.digest!==digest||
+  if(scan.payload.chainId!==selected.info.id||!key||!result||!scan.audit||result.id!==scan.id||scan.digest!==digest||result.digest!==digest||
      result.simulation!=='passed'||!(Date.parse(result.expiresAt)>Date.now())||
      !(acceptsClearance(key,result,digest)||result.verdict==='review'&&result.clearance&&matches(result.clearance,signClearance(key,result))))
     return 'A fresh authenticated verdict and published audit are required.';

@@ -1,9 +1,10 @@
+import {selected} from './networks.js';
 import { z } from 'zod';
 import { encodeAbiParameters, isAddress, keccak256, toFunctionSelector } from 'viem';
 import type { Address, Hex } from 'viem';
 
-export const chainId = 84532;
-export const network = 'hedera:testnet';
+export const chainId = selected.info.id;
+export const network = selected.network;
 export const asset = '0.0.0';
 export const relaySelector = toFunctionSelector('pay()');
 export const address = z.custom<Address>(value => typeof value === 'string' && isAddress(value, { strict: false }))
@@ -49,6 +50,6 @@ export function describe(data: Hex) {
   if (data.startsWith(toFunctionSelector('approve(address,uint256)'))) return 'ERC-20 approval';
   return 'Unsupported calldata';
 }
-export const hashscan = 'https://hashscan.io/testnet';
-export const basescan = 'https://sepolia.basescan.org';
+export const hashscan = 'https://hashscan.io/'+selected.fee;
+export const basescan = selected.info.explorer;
 export const transactionLink = (id: string) => hashscan + '/transaction/' + id.replace('@', '-').replace(/\.(\d+)$/, '-$1');

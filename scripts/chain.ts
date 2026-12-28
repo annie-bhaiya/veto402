@@ -5,7 +5,7 @@ import {
 import catalog from '@bloxchain/contracts/official-deployed-addresses.json' with {type:'json'};
 import { createWalletClient, encodeFunctionData, http, type Address, type Hex } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
-import { baseSepolia } from 'viem/chains';
+import {treasuryChain,requiredRpc} from '../api/networks.js';
 import { required } from '../api/config.js';
 import { accountAbi, assertChain, chainClient, type ChainClient } from '../api/treasury.js';
 import { basescan, chainId } from '../api/model.js';
@@ -21,7 +21,7 @@ export async function verifyCatalog(client: ChainClient) {
     if (!code || code === '0x') throw new Error(name + ' has no deployed bytecode at ' + address);
     return {name, address, bytes:(code.length - 2) / 2, url:basescan + '/address/' + address};
   }));
-  const wrapper = new BasicFactory(client, undefined, factory, baseSepolia, basicFactorySendGasLimit(official));
+  const wrapper = new BasicFactory(client, undefined, factory, treasuryChain, basicFactorySendGasLimit(official));
   if ((await wrapper.implementation()).toLowerCase() !== implementation.toLowerCase()) throw new Error('Factory implementation differs from the catalog');
   return checked;
 }
@@ -29,7 +29,7 @@ export function wallet(name: string, url: string) {
   const key = required(name);
   if (!/^0x[0-9a-f]{64}$/i.test(key)) throw new Error('Invalid signer key in ' + name);
   const account = privateKeyToAccount(key as Hex);
-  return createWalletClient({account, chain:baseSepolia, transport:http(url, {timeout:10000,retryCount:0})});
+  return createWalletClient({account, chain:treasuryChain, transport:http(url, {timeout:10000,retryCount:0})});
 }
 export type Signer = ReturnType<typeof wallet>;
 
@@ -39,11 +39,11 @@ export async function metaData(options: {
 }) {
   const {client, signer, treasury, target, value, gas, selector, params, operation, handler, functionName} = options;
   const sender = signer.account.address;
-  const guard = new GuardController(client, signer, treasury, baseSepolia, sender);
+  const guard = new GuardController(client, signer, treasury, treasuryChain, sender);
   const meta = await guard.createMetaTxParams(treasury, handler, TxAction.SIGN_META_REQUEST_AND_APPROVE,
     options.duration ?? 180n, 0n, sender);
   const unsigned = await guard.generateUnsignedMetaTransactionForNew(sender, target, value, gas, operation, selector, params, meta);
-  const signed = await new MetaTransactionSigner(client, signer, treasury, baseSepolia).signMetaTransactionWithWallet(unsigned);
+  const signed = await new MetaTransactionSigner(client, signer, treasury, treasuryChain).signMetaTransactionWithWallet(unsigned);
   return encodeFunctionData({abi:accountAbi,functionName,args:[signed]});
 }
 export async function verifiedReceipt(client: ChainClient, hash: Hex, treasury?: Address) {
@@ -53,4 +53,4 @@ export async function verifiedReceipt(client: ChainClient, hash: Hex, treasury?:
   return receipt;
 }
 export const explorer = (hash: Hex) => basescan + '/tx/' + hash;
-export const getClient = () => chainClient(process.env.BASE_SEPOLIA_RPC_URL || undefined);
+export const getClient = () => chainClient(requiredRpc());

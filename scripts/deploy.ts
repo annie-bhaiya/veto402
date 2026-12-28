@@ -10,7 +10,7 @@ import {
   RUNTIME_RBAC_FUNCTION_SELECTORS as RS, RUNTIME_RBAC_OPERATION_TYPES,
 } from '@bloxchain/sdk';
 import { keccak256, toBytes, type Address, type Abi, type Hex } from 'viem';
-import { baseSepolia } from 'viem/chains';
+import {treasuryChain,requiredRpc} from '../api/networks.js';
 import { required, settings } from '../api/config.js';
 import { address, relaySelector, uint } from '../api/model.js';
 import { operationName, roleName, roleHash, treasuryPolicy } from '../api/treasury.js';
@@ -34,7 +34,7 @@ export function compilePayout() {
 async function main() {
   const client = getClient();
   if (process.argv[2] === 'catalog') { json(await verifyCatalog(client)); return; }
-  const rpc = required('BASE_SEPOLIA_RPC_URL');
+  const rpc = requiredRpc();
   const config = settings();
   const agent = address.parse(required('TREASURY_AGENT'));
   const submitter = address.parse(required('TREASURY_SUBMITTER'));
@@ -51,7 +51,7 @@ async function main() {
   if (timelock < 86400n || timelock > 7776000n) throw new Error('BasicAccount timelock must be one to ninety days');
   await verifyCatalog(client);
   const {factory:factoryAddress} = getOfficialBasicMint(official);
-  const factory = new BasicFactory(client, owner, factoryAddress, baseSepolia, basicFactorySendGasLimit(official));
+  const factory = new BasicFactory(client, owner, factoryAddress, treasuryChain, basicFactorySendGasLimit(official));
   let treasury = config.treasury;
   let target = config.target;
   if (!treasury) {
@@ -62,7 +62,7 @@ async function main() {
     console.log('TREASURY_ACCOUNT=' + treasury);
   }
   if (!(await factory.isClone(treasury))) throw new Error('Treasury does not originate from the pinned factory');
-  const ownable = new SecureOwnable(client, owner, treasury, baseSepolia, owner.account.address);
+  const ownable = new SecureOwnable(client, owner, treasury, treasuryChain, owner.account.address);
   if ((await ownable.owner()).toLowerCase() !== owner.account.address.toLowerCase()) throw new Error('Mint owner differs from configured signer');
   if (!target) {
     const hash = await owner.deployContract({...compilePayout(),args:[treasury,recipient,cap]});
@@ -72,7 +72,7 @@ async function main() {
   }
   const guard = getOfficialAddress(official, 'GuardControllerDefinitions');
   const rbac = getOfficialAddress(official, 'RuntimeRBACDefinitions');
-  const state = new RuntimeRBAC(client, owner, treasury, baseSepolia, owner.account.address);
+  const state = new RuntimeRBAC(client, owner, treasury, treasuryChain, owner.account.address);
   async function configure(functionName:string, handler:Hex, selector:Hex, operation:Hex, params:Hex, gas:bigint) {
     const data = await metaData({client, signer:owner, treasury:treasury!, target:treasury!, value:0n,
       gas, selector, params, operation, handler, functionName});
