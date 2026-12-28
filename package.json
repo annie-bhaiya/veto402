@@ -32,6 +32,7 @@
     "@bloxchain/sdk": "2.0.2",
     "@fontsource/instrument-sans": "5.3.0",
     "@hiero-ledger/sdk": "2.90.1",
+    "@modelcontextprotocol/sdk": "1.32.3",
     "@x402/core": "2.33.0",
     "@x402/express": "2.33.0",
     "@x402/fetch": "2.33.0",
