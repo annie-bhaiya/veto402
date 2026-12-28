@@ -5,10 +5,12 @@ type Agent={policy:Policy;id:string;name:string;active:boolean;createdAt:string}
 type Key={id:string;agentId:string;name:string;prefix:string;createdAt:string;lastUsedAt:string|null;revokedAt:string|null};
 type Registry={agents:Agent[];keys:Key[]};
 const date=(value:string)=>new Date(value).toLocaleString();
-const snippet=`import { Veto402 } from '@veto402/sdk';
+const example=(chainId:number,network:string,live:boolean)=>`import { Veto402 } from '@veto402/sdk';
 
 const veto = new Veto402({
   baseUrl: "${location.origin}/api",
+  chainId: ${chainId}, network: "${network}",
+  allowMainnet: ${live?"process.env.VETO_ALLOW_MAINNET === 'true'":"false"},
   apiKey: process.env.VETO_API_KEY
 });
 
@@ -23,7 +25,8 @@ if (agent.account && agent.target) {
   console.log(check.route, check.checks);
 }`;
 
-export function Agents({token,developers,policies,lock}:{policies:boolean;token:string;developers:boolean;lock:()=>void}){
+export function Agents({token,developers,policies,lock,chainId,feeNetwork,live}:{chainId:number;feeNetwork:string;live:boolean;policies:boolean;token:string;developers:boolean;lock:()=>void}){
+  const snippet=example(chainId,feeNetwork,live);
   const guidance=useRef<HTMLDivElement>(null);
   const [data,setData]=useState<Registry>();
   const [selected,select]=useState(new URLSearchParams(location.search).get('agent')??'');
@@ -147,8 +150,8 @@ export function Agents({token,developers,policies,lock}:{policies:boolean;token:
         <p>From the veto402 repository, build and install locally with Node 24.</p>
         <pre>npm run build:sdk{'\n'}npm pack ./sdk</pre>
         <p>Install the generated .tgz in your agent project with npm install.</p>
-        <p>Save the example as check.mjs in your agent project. Run node check.mjs with VETO_API_KEY set. It prints the agent name and checks a 1 wei payment for free.</p><pre>{snippet}</pre>
-        <p>Paid scans require a separate Hedera Testnet payer. <a href="/docs#paid">Set up paid checks</a>.</p>
+        <p>Save the example as check.mjs in your agent project. Run node check.mjs with VETO_API_KEY set. {live&&'This deployment also requires VETO_ALLOW_MAINNET=true.'} It prints the agent name and checks a 1 wei payment for free.</p><pre>{snippet}</pre>
+        <p>Paid scans require a separate payer on {feeNetwork}. <a href="/docs#paid">Set up paid checks</a>.</p>
         <h3>MCP server</h3><p>After building the API, run this command from the repository through your MCP client.</p>
         <pre>node dist/scripts/mcp.js</pre><p>Use <code>{location.origin}/api</code> for VETO_BASE_URL and the key above for VETO_API_KEY. <a href="/docs#mcp">See MCP setup</a>.</p></aside>:
       <aside className="panel context-panel"><h2>Connect an agent</h2>

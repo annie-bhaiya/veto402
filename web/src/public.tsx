@@ -61,8 +61,8 @@ export function Landing(){
         </div>
         <Art/>
       </section>
-      <div className="protocols"><div className="wrap"><span>Built for test networks</span>
-        <b><i className="base-mark"/>Base Sepolia</b><b><i className="h-mark">ℏ</i>Hedera Testnet</b><b><Code2/>x402</b><b><ShieldCheck/>MCP</b></div></div>
+      <div className="protocols"><div className="wrap"><span>Mainnets & testnets</span>
+        <b><i className="base-mark"/>Ethereum + L2s</b><b><i className="h-mark">ℏ</i>Hedera</b><b><Code2/>x402</b><b><ShieldCheck/>MCP</b></div></div>
       <section id="product" className="split wrap"><div><h2>One policy.<br/>Three outcomes.</h2>
         <p>Try a sample supplier payment. This example allows up to 0.005 ETH automatically and requires review up to 0.01 ETH.</p>
         <a href="/demo">Open the walkthrough <ArrowRight size={18}/></a></div>
@@ -77,11 +77,11 @@ export function Landing(){
     <div className="wrap end"><Brand/><a href="/docs">Documentation</a><a href="/dashboard">Dashboard</a></div></div>;
 }
 
-const topics=[['access','Dashboard access'],['quickstart','Quickstart'],['credentials','Keys & credentials'],['wallet','Wallet & test ETH'],['policies','Payment policies'],['preflight','Free preflight'],['paid','Paid checks'],['submit','Execution & review'],['mcp','MCP server'],['api','API reference']];
+const topics=[['access','Dashboard access'],['quickstart','Quickstart'],['credentials','Keys & credentials'],['wallet','Wallet & networks'],['policies','Payment policies'],['preflight','Free preflight'],['paid','Paid checks'],['submit','Execution & review'],['mcp','MCP server'],['api','API reference']];
 export function Docs(){
   return <div className="public"><PublicHeader/><main className="wrap docs">
     <aside><h3>Documentation</h3>{topics.map(([id,title])=><a key={id} href={'#'+id}>{title}<ChevronRight size={15}/></a>)}</aside>
-    <article><h1>Developer docs</h1><p>Connect an AI agent to a governed Base Sepolia treasury. Start with a free simulation, then add paid checks and optional execution.</p>
+    <article><h1>Developer docs</h1><p>Connect an AI agent to a governed ETH treasury. Start with a free simulation, then add paid checks and optional execution.</p>
       <Topic id="access">
         <p>Exploring? <a href="/demo">Try the walkthrough</a> with example funds. To manage a treasury, <a href="/dashboard">create an account</a>, confirm your email, then sign in and enter the operator code once.</p>
         <h3>Where is the operator code?</h3>
@@ -98,7 +98,7 @@ export function Docs(){
         <li>To connect your program, <a href="/dashboard/developers">create an API key</a> and store it on its server as <code>VETO_API_KEY</code>.</li>
       </ol>
         <p>Install the SDK archive from the veto402 repository using Node.js 24. Run the first two commands in the repository and install the package in your agent project.</p>
-        <Code>{'npm ci\nnpm pack ./sdk\n# In your agent project\nnpm install /path/to/veto402-sdk-0.2.0.tgz'}</Code>
+        <Code>{'npm ci\nnpm pack ./sdk\n# In your agent project\nnpm install /path/to/veto402-sdk-0.3.0.tgz'}</Code>
         <p>Save this example as <code>check.mjs</code> in your agent project. Set the key in your server environment, then run <code>node check.mjs</code>. Your agent’s policy should print in the terminal.</p><Code>{start}</Code><p>Keep the credential out of prompts and browser code. To rotate it, verify the replacement with <code>me()</code> before revoking the old key.</p></Topic>
       <Topic id="credentials">
         <p><strong>Agent API key.</strong> In Developers, select the agent, choose a label like “Staging server” and click Create API key. Copy the full value immediately. If you lose it, create a replacement and revoke the old one.</p>
@@ -107,13 +107,15 @@ export function Docs(){
         <p><strong>Agent ID.</strong> Copy the ID under the agent name on the Agents page. The SDK finds the agent from its key.</p>
         <p><strong>Check reference.</strong> The paid scan returns a 32-character <code>scan.id</code>. You can also open <a href="/dashboard/activity">Activity</a> and copy a full result link. A transaction hash identifies a network transfer instead.</p>
       </Topic>
-      <Topic id="wallet"><p>Use an Ethereum wallet extension or its built-in browser. Open <a href="/dashboard/wallet">Wallet</a>, connect, switch to Base Sepolia and choose Receive to copy your address. Request test ETH from your team or a Base Sepolia faucet using that public address. Never share a recovery phrase.</p>
-      <p>Send moves your own test ETH directly. Fund treasury deposits it into the team account. To approve a request, connect the wallet matching the owner address on <a href="/dashboard/treasury">Treasury</a>.</p></Topic>
-      <Topic id="policies"><p>Ask the treasury administrator for the deployed Base Sepolia addresses. The API reads <code>TREASURY_ACCOUNT</code> (team account), <code>TREASURY_TARGET</code> (payout contract), <code>TREASURY_RECIPIENT</code> (supplier), and <code>TREASURY_CAP_WEI</code> (contract limit). These values come from the deployment, not your personal wallet.</p><p>Open Policies and set a maximum per payment, a rolling 24-hour budget and the amount above which the owner must review. All amounts are decimal strings in wei. A review threshold of zero requires approval for every payment.</p>
+      <Topic id="wallet"><p>Open <a href="/dashboard/wallet">Wallet</a>, choose a network and connect your browser wallet. Approve the network switch in your wallet. Receive shows your public address. Send transfers the selected network’s native coin directly. Switching networks does not move funds.</p>
+      <p>Choose a testnet first and request test coins from your team or a faucet for that chain. On mainnet you spend real funds. Fund treasury is available only on the configured payout chain.</p>
+      <p>Governed ETH payments support Ethereum, Base, Arbitrum One and OP Mainnet, plus their Sepolia testnets. Personal transfers also support Polygon, BNB Smart Chain, Avalanche, Linea, Scroll and Unichain with their testnets.</p>
+      <p>Check <a href="/api/config">this deployment’s settings</a> for chainId and network. SDK examples default to Base Sepolia and Hedera Testnet. Copy the matching snippet from <a href="/dashboard/developers">Developer tools</a> or pass both fields to each SDK client. For example, use <code>chainId: 421614, network: 'hedera:testnet'</code> for Arbitrum Sepolia. Mainnet access requires <code>allowMainnet: true</code>.</p></Topic>
+      <Topic id="policies"><p>Ask the treasury administrator for the addresses deployed on the payout chain. The API reads <code>TREASURY_ACCOUNT</code> (team account), <code>TREASURY_TARGET</code> (payout contract), <code>TREASURY_RECIPIENT</code> (supplier), and <code>TREASURY_CAP_WEI</code> (contract limit). These values come from the deployment, not your personal wallet.</p><p>Open Policies and set a maximum per payment, a rolling 24-hour budget and the amount above which the owner must review. All amounts are decimal strings in wei. A review threshold of zero requires approval for every payment.</p>
       <p>Pending transfers and outstanding reviews reserve budget. Saving new limits invalidates earlier unsubmitted checks. The fixed supplier and on-chain cap still apply.</p></Topic>
       <Topic id="preflight"><p>Open <a href="/dashboard/scan">Check payment</a> for a browser simulation. To test the SDK instead, append this to the quickstart example to simulate a one-wei payment. Inspect the checks and route. A simulation never authorizes a transfer.</p><Code>{preview}</Code></Topic>
-      <Topic id="paid"><p>A configured broker charges a Hedera Testnet fee through x402. Use a separate ECDSA payer and pin the broker ID and maximum fee. Persist one UUID per proposal and reuse it on retries. The local preview disables paid checks.</p>
-        <p>Get <code>PAYER_HEDERA_ACCOUNT</code> and its ECDSA key from a dedicated funded Hedera Testnet account. Ask the operator for <code>BROKER_HEDERA_ACCOUNT</code> and verify it independently. Set <code>MAX_SCAN_FEE_TINYBARS</code> to your own fee ceiling. One HBAR equals 100,000,000 tinybars.</p>
+      <Topic id="paid"><p>A configured broker charges an HBAR fee on the configured Hedera network through x402. Use a separate ECDSA payer and pin the broker ID and maximum fee. Persist one UUID per proposal and reuse it on retries. The local preview disables paid checks.</p>
+        <p>Get <code>PAYER_HEDERA_ACCOUNT</code> and its ECDSA key from a dedicated funded account on that network. Ask the operator for <code>BROKER_HEDERA_ACCOUNT</code> and verify it independently. Set <code>MAX_SCAN_FEE_TINYBARS</code> to your own fee ceiling. One HBAR equals 100,000,000 tinybars.</p>
         <p>Generate <code>PROPOSAL_UUID</code> once with <code>crypto.randomUUID()</code>, store it with the proposal, and pass that same value each time you retry. The example uses the payment from the free preflight above.</p>
         <Code>{`const paid = new Veto402({
   baseUrl: '${location.origin}/api',
@@ -127,7 +129,7 @@ export function Docs(){
 });
 const scan = await paid.scan(payment, process.env.PROPOSAL_UUID);
 const verdict = await paid.waitForVerdict(scan.id);`}</Code></Topic>
-      <Topic id="submit"><p>Enable automated submission for the agent and run <code>npm run worker</code> with the signing credentials and shared database. Verify the amount and recipient, then check the audit and expiry. A cleared request can move test ETH. A review request needs the owner’s wallet in Treasury.</p>
+      <Topic id="submit"><p>Enable automated submission for the agent and run <code>npm run worker</code> with the signing credentials and shared database. Verify the amount and recipient, then check the audit and expiry. A cleared request can move ETH. A review request needs the owner’s wallet in Treasury.</p>
         <Code>{`const current = await paid.getScan(scan.id);
 if (current.auditStatus === 'published' &&
     ['cleared', 'review'].includes(current.verdict) &&

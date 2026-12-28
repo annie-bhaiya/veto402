@@ -10,7 +10,7 @@ const execution=process.env.VETO_MCP_EXECUTION==='true';
 const client=new Veto402({chainId:selected.info.id,network:selected.network,allowMainnet:selected.live,baseUrl:required('VETO_BASE_URL'),apiKey:required('VETO_API_KEY'),
   payer:paid?{account:required('PAYER_HEDERA_ACCOUNT'),privateKey:required('PAYER_HEDERA_KEY'),
     broker:required('BROKER_HEDERA_ACCOUNT'),maxTinybars:required('MAX_SCAN_FEE_TINYBARS')}:undefined});
-const server=new McpServer({name:'veto402',version:'0.2.0'});
+const server=new McpServer({name:'veto402',version:'0.3.0'});
 const scanId=z.string().regex(/^[\w-]{32}$/);
 const value=z.string().regex(/^[1-9][0-9]{0,77}$/).describe('ETH amount in wei as a decimal string');
 const read={readOnlyHint:true,destructiveHint:false};

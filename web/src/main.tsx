@@ -94,7 +94,7 @@ function referenceFromInput(input:string) {
 }
 const labels:Record<string,string> = {
   broker:'veto402 receiving account', incoming:'Check fee receipt', outgoing:'Data purchase receipt', audit:'Public audit entry',
-  auditTransaction:'Audit submission receipt', economics:'Fee and cost record', execution:'Base transaction receipt', review:'Owner decision receipt',
+  auditTransaction:'Audit submission receipt', economics:'Fee and cost record', execution:'Payout transaction receipt', review:'Owner decision receipt',
 };
 const states:Record<string,string> = {
   cleared:'Passed the checks', review:'Owner approval needed', blocked:'Blocked by the checks',
@@ -350,7 +350,7 @@ function ScanPage({config, reference,token}: {token?:string;config:Config|null;r
           <div className="sr-only" role="status">{copied ? 'Payment command copied.' : quote ? 'Fee quote ready.' : ''}</div>
           {config && !config.acceptsPayments && <Notice>Paid checks are disabled here. The fee shown is an estimate. <a href="/docs#paid">Paid check setup</a></Notice>}
           {quote && command && config?.acceptsPayments && <div className="quote-command">
-            <p>Run this command in a terminal with your {feeLabel} account. It pays the fee and returns a reference for tracking the check.</p><code>{command}</code>
+            <p>Set VETO_CHAIN_ID={config?.chainId} and VETO_HEDERA_NETWORK={config?.network.split(":")[1]} in your shell. For mainnet, explicitly set VETO_ALLOW_MAINNET=true. Run this command with your {feeLabel} account. It pays the fee and returns a reference for tracking the check.</p><code>{command}</code>
             <button className="quiet" type="button" onClick={async()=>{setCopyError('');try{await navigator.clipboard.writeText(command);setCopied(true);}catch{setCopyError('Select and copy the command directly from this panel.');}}}><Icon kind="copy"/>{copied ? 'Copied' : 'Copy payment command'}</button>
             {copyError && <Notice error>{copyError}</Notice>}
           </div>}
@@ -369,7 +369,7 @@ function ScanPage({config, reference,token}: {token?:string;config:Config|null;r
     </div>
   </>;
 }
-function OperatorPage({view,selector,wallet,token,logout}: {token:string;logout:()=>void;wallet:Wallet;view:'activity'|'treasury'|'agents'|'developers'|'policies';selector?:string}) {
+function OperatorPage({view,selector,wallet,token,logout,feeNetwork}: {feeNetwork:string;token:string;logout:()=>void;wallet:Wallet;view:'activity'|'treasury'|'agents'|'developers'|'policies';selector?:string}) {
   const registry=view==='policies'||view==='agents'||view==='developers';
   const [activity,setActivity] = useState<RecordData[]>([]);
   const [policy,setPolicy] = useState<Policy|null>(null);
@@ -415,6 +415,7 @@ function OperatorPage({view,selector,wallet,token,logout}: {token:string;logout:
   },[policy]);
   async function review(id:string,approve:boolean) {
     if (!ethereum || !policy || !ownerConnected) return;
+    if(!wallet.network.testnet&&!window.confirm((approve?'Approve payment '+id+' and release real ETH':'Reject payment '+id)+' on '+chainName+' mainnet? You will pay gas.'))return;
     setWalletError('');setSigning(true);
     try {
       const abi = parseAbi(['function approveTimeLockExecution(uint256) returns (uint256)','function cancelTimeLockExecution(uint256) returns (uint256)']);
@@ -424,7 +425,7 @@ function OperatorPage({view,selector,wallet,token,logout}: {token:string;logout:
     } catch(problem) {setWalletError((problem as Error).message);}
     finally{setSigning(false);}
   }
-  if(registry)return <Agents policies={view==='policies'} developers={view==='developers'} token={token} lock={logout}/>;
+  if(registry)return <Agents chainId={wallet.network.id} feeNetwork={feeNetwork} live={!wallet.network.testnet||feeNetwork==="hedera:mainnet"} policies={view==='policies'} developers={view==='developers'} token={token} lock={logout}/>;
   return <>
     <PageTitle title={view==='activity'?'Payment activity':'Treasury'} description={view==='activity'?
       'Follow paid checks from the customer’s fee to the supplier’s payment.' : 'See the rules on the team’s payment account and review payments waiting for the owner.'}>
@@ -493,12 +494,14 @@ function Workspace(){
     get<Config>('/config').then(setConfig).catch(()=>setError(true));
   },[page]);
   const warning=error?<Notice error>Settings unavailable. <a href={location.href}>Retry</a></Notice>:null;
+  if(!config)return <main role="status">{warning??'Loading network settings…'}</main>;
   if(section==='demo'&&config&&(config.chainId!==84532||config.network!=='hedera:testnet'))return <><PublicHeader/><main><Notice>The recorded walkthrough uses Base Sepolia and Hedera Testnet. <a href="/dashboard/scan">Simulate a payment on {config.chainName}</a>.</Notice></main></>;
   if(section==='demo')return <><PublicHeader/><main>{warning}<DemoPage config={config}/></main></>;
   return <Dashboard wallet={wallet} page={page}>{({token,logout})=><>{warning}
+    {page!=='wallet'&&!wallet.network.testnet&&<Notice error>{config.chainName} mainnet · Treasury payments spend real ETH.</Notice>}
     {config&&config.network==='hedera:mainnet'&&<Notice error>Hedera Mainnet fees use real HBAR.</Notice>}
     {page==='wallet'?<WalletPage key={wallet.network.id+wallet.address} wallet={wallet} treasury={config?.account}/>:page==='scan'?<ScanPage config={config} reference={reference} token={token}/>:
-      page!=='overview'&&config?<OperatorPage wallet={wallet} view={page} selector={config?.selector} token={token} logout={logout}/>:null}
+      page!=='overview'&&config?<OperatorPage feeNetwork={config.network} wallet={wallet} view={page} selector={config?.selector} token={token} logout={logout}/>:null}
   </>}</Dashboard>;
 }
 const path=location.pathname.replace(/\/+$/,'');

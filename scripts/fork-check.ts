@@ -1,3 +1,5 @@
+import {selected} from '../api/networks.js';
+if(selected.profile!=='84532/testnet')throw Error('Fork test requires Base Sepolia and Hedera Testnet');
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
@@ -33,7 +35,7 @@ for (const account of [owner,broadcaster,agent,submitter]) {
 const dir = mkdtempSync(join(tmpdir(),'veto402-fork-'));
 try {
   const env = {
-    ...process.env, BASE_SEPOLIA_RPC_URL:url.href, STATE_PATH:join(dir,'veto.sqlite'),
+    ...process.env, EVM_RPC_URL:url.href, BASE_SEPOLIA_RPC_URL:url.href, STATE_PATH:join(dir,'veto.sqlite'),
     EVM_OWNER_KEY:keys[0], EVM_BROADCASTER_KEY:keys[1], TREASURY_AGENT:agent.address,
     TREASURY_SUBMITTER:submitter.address, TREASURY_REVIEWER:owner.address,
     TREASURY_RECOVERY:recovery.address, TREASURY_RECIPIENT:recipient.address, TREASURY_DENIED_TARGET:denied.address,
