@@ -1,4 +1,4 @@
-import { resolve } from 'node:path';
+﻿import { resolve } from 'node:path';
 import express from 'express';
 import { settings } from './config.js';
 import { buildApp } from './app.js';
@@ -24,7 +24,7 @@ function serveDashboard(directory: string) {
   });
   dashboard.use('/api', app, (_req, res) => res.status(404).json({error:'API route not found'}));
   dashboard.use(express.static(root));
-  dashboard.get(['/', '/scan', '/scan/:reference', '/activity', '/treasury', '/demo'], (_req, res) => {
+  dashboard.get(['/', '/wallet', '/scan', '/scan/:reference', '/activity', '/treasury', '/demo'], (_req, res) => {
     res.sendFile('index.html', {root});
   });
   return dashboard;

@@ -20,12 +20,11 @@ type RecordData = {
 type Review = {id:string; target:string; value:string; selector:string; releaseAt:string; pending:boolean};
 type Policy = {address:string; owner:string; agent:string; role:string; agentAuthorized:boolean; cap:string;
   target:string; recipient:string; allowedTargets:string[]; timeLockSeconds:string; pending:Review[]; canApprove:boolean; canReject:boolean};
-type Provider = {request(input:{method:string;params?:unknown[]}):Promise<unknown>;
-  on?(event:string, handler:()=>void):void; removeListener?(event:string,handler:()=>void):void};
-const ethereum = (window as Window & {ethereum?:Provider}).ethereum;
+import {useWallet, WalletPage, submit, type Wallet} from './wallet';
 
 function Icon({kind, size=18}: {kind:string; size?:number}) {
   const paths:Record<string,ReactNode> = {
+    wallet:<><rect x="3" y="6" width="18" height="14" rx="2"/><path d="M4 6l13-3v3m4 5h-6v4h6"/></>,
     brand:<><path d="M3 5h5l4 11 4-11h5"/><path d="M7 19h10M12 3v4"/></>,
     scan:<><path d="M8 3H4a1 1 0 0 0-1 1v4m13-5h4a1 1 0 0 1 1 1v4M3 16v4a1 1 0 0 0 1 1h4m13-5v4a1 1 0 0 1-1 1h-4M6 12h12"/><circle cx="12" cy="12" r="3"/></>,
     activity:<path d="M2 12h5l3-7 4 14 3-7h5"/>,
@@ -303,7 +302,7 @@ function ScanPage({config, reference}: {config:Config|null;reference?:string}) {
     </div>
   </>;
 }
-function OperatorPage({view,selector}: {view:'activity'|'treasury';selector?:string}) {
+function OperatorPage({view,selector,wallet}: {wallet:Wallet;view:'activity'|'treasury';selector?:string}) {
   const [token,setToken] = useState(()=>sessionStorage.getItem('veto.operator') ?? '');
   const [input,setInput] = useState('');
   const [activity,setActivity] = useState<RecordData[]>([]);
@@ -311,8 +310,7 @@ function OperatorPage({view,selector}: {view:'activity'|'treasury';selector?:str
   const [loaded,setLoaded] = useState(false);
   const [loading,setLoading] = useState(false);
   const [error,setError] = useState('');
-  const [walletAddress,setWalletAddress] = useState('');
-  const [walletChain,setWalletChain] = useState('');
+  const {address:walletAddress,provider:ethereum}=wallet;
   const [tx,setTx] = useState('');
   const [walletError,setWalletError] = useState('');
   const [signing,setSigning] = useState(false);
@@ -320,7 +318,7 @@ function OperatorPage({view,selector}: {view:'activity'|'treasury';selector?:str
   const requestRef = useRef<AbortController|null>(null);
   const accessField = useRef<HTMLInputElement>(null);
   const accessRejected = !token && !!error;
-  const ownerConnected=!!policy && walletAddress===policy.owner.toLowerCase() && walletChain==='0x14a34';
+  const ownerConnected=!!policy && walletAddress===policy.owner.toLowerCase() && wallet.ready;
   const refresh = useCallback(async () => {
     if (!token) return;
     requestRef.current?.abort();
@@ -352,33 +350,14 @@ function OperatorPage({view,selector}: {view:'activity'|'treasury';selector?:str
     const timer=window.setInterval(()=>setNow(Date.now()),1000);
     return ()=>window.clearInterval(timer);
   },[policy]);
-  useEffect(()=>{
-    const clear = () => {setWalletAddress('');setWalletChain('');};
-    ethereum?.on?.('accountsChanged',clear);ethereum?.on?.('chainChanged',clear);
-    return ()=>{ethereum?.removeListener?.('accountsChanged',clear);ethereum?.removeListener?.('chainChanged',clear);};
-  },[]);
-  async function connect() {
-    setWalletError('');
-    try {
-      if (!ethereum) throw new Error('Open this page in a browser with an Ethereum wallet, or use the treasury CLI.');
-      const accounts = await ethereum.request({method:'eth_requestAccounts'}) as string[];
-      setWalletAddress(accounts[0]?.toLowerCase() ?? '');
-      setWalletChain(String(await ethereum.request({method:'eth_chainId'})));
-    } catch(problem) {setWalletError((problem as Error).message);}
-  }
   async function review(id:string,approve:boolean) {
-    if (!ethereum || !policy || walletAddress !== policy.owner.toLowerCase() || walletChain !== '0x14a34') return;
+    if (!ethereum || !policy || !ownerConnected) return;
     setWalletError('');setSigning(true);
     try {
       const {encodeFunctionData,parseAbi} = await import('viem');
-      const accounts = await ethereum.request({method:'eth_accounts'}) as string[];
-      const chain = await ethereum.request({method:'eth_chainId'});
-      if (chain !== '0x14a34' || accounts[0]?.toLowerCase() !== policy.owner.toLowerCase()) throw new Error('Reconnect the account owner’s wallet on Base Sepolia.');
       const abi = parseAbi(['function approveTimeLockExecution(uint256) returns (uint256)','function cancelTimeLockExecution(uint256) returns (uint256)']);
       const data = encodeFunctionData({abi,functionName:approve?'approveTimeLockExecution':'cancelTimeLockExecution',args:[BigInt(id)]});
-      await ethereum.request({method:'eth_call',params:[{from:walletAddress,to:policy.address,data},'latest']});
-      const hash = String(await ethereum.request({method:'eth_sendTransaction',params:[{from:walletAddress,to:policy.address,data}]}));
-      if (!/^0x[a-fA-F0-9]{64}$/.test(hash)) throw new Error('Wallet did not return a transaction hash');
+      const hash=await submit(ethereum,walletAddress,policy.address,{data});
       setTx(hash);
     } catch(problem) {setWalletError((problem as Error).message);}
     finally{setSigning(false);}
@@ -387,7 +366,7 @@ function OperatorPage({view,selector}: {view:'activity'|'treasury';selector?:str
     <PageTitle title={view === 'activity' ? 'Payment activity' : 'Treasury'} description={view === 'activity' ?
       'Follow paid checks from the customer’s fee to the supplier’s payment.' : 'See the rules on the team’s payment account and review payments waiting for the owner.'}>
       {token && <div className="actions"><button className="quiet" onClick={refresh} disabled={loading}>Refresh</button>
-        <button className="quiet" onClick={()=>{requestRef.current?.abort();sessionStorage.removeItem('veto.operator');setToken('');setLoaded(false);setLoading(false);setError('');setActivity([]);setPolicy(null);setWalletAddress('');setWalletChain('');setTx('');setWalletError('');}}><Icon kind="lock"/> Lock this view</button></div>}</PageTitle>
+        <button className="quiet" onClick={()=>{requestRef.current?.abort();sessionStorage.removeItem('veto.operator');setToken('');setLoaded(false);setLoading(false);setError('');setActivity([]);setPolicy(null);setTx('');setWalletError('');}}><Icon kind="lock"/> Lock this view</button></div>}</PageTitle>
     {!token && <div className="scan-grid"><section className="panel gate"><div className="panel-head"><div><h2>Unlock {view === 'activity' ? 'payment activity' : 'the treasury'}</h2><p>Use the access code issued by the person who runs this service.</p></div><Icon kind="lock" size={24}/></div>
       <form onSubmit={event=>{event.preventDefault();const value=input.trim();if(!value)return;setInput('');setError('');sessionStorage.setItem('veto.operator',value);setToken(value);}}>
         <div className="form-field"><label htmlFor="operator-code">Operator access code</label>
@@ -414,8 +393,8 @@ function OperatorPage({view,selector}: {view:'activity'|'treasury';selector?:str
     {token && loaded && view === 'treasury' && (policy ?
       <div className="scan-grid treasury-grid"><section className="panel">
         <div className="panel-head"><div><h2>Payments to review</h2><p>The owner can approve a request after its waiting period ends.</p></div><Icon kind="clock" size={24}/></div>
-        <button className="quiet" onClick={connect}>Connect the owner’s wallet</button>
-        {walletAddress && <p>{walletAddress!==policy.owner.toLowerCase()?'Connected wallet is not the account owner.':walletChain!=='0x14a34'?'Switch the wallet to Base Sepolia and reconnect.':'Owner wallet connected on Base Sepolia.'}<br/><code>{walletAddress}</code></p>}
+        <button className="quiet" onClick={wallet.open}>{walletAddress?'Manage wallet':'Connect the owner?s wallet'}</button>
+        {walletAddress && <p>{walletAddress!==policy.owner.toLowerCase()?'Connected wallet is not the account owner.':!wallet.ready?'Switch the wallet to Base Sepolia.':'Owner wallet connected on Base Sepolia.'}<br/><code>{walletAddress}</code></p>}
         {walletError && <Notice error>{walletError}</Notice>}
         {tx && <Notice>The request was sent to Base Sepolia. <Link href={'https://sepolia.basescan.org/tx/'+tx}>See the network receipt</Link></Notice>}
         {policy.pending.length === 0 && <div className="empty"><h3>No payments waiting for review</h3><p>A payment appears here after the agent requests owner approval.</p></div>}
@@ -450,14 +429,15 @@ function OperatorPage({view,selector}: {view:'activity'|'treasury';selector?:str
   </>;
 }
 function App() {
+  const wallet=useWallet();
   const route = location.pathname.split('/');
-  const current = route[1] === 'activity' || route[1] === 'treasury' || route[1] === 'demo' ? route[1] : 'scan';
+  const current = !route[1] || route[1]==='wallet' ? 'wallet' : route[1] === 'activity' || route[1] === 'treasury' || route[1] === 'demo' ? route[1] : 'scan';
   const [config,setConfig] = useState<Config|null>(null);
   const [settingsFailed,setSettingsFailed] = useState(false);
   const [settingsRetry,setSettingsRetry] = useState(0);
   const demoView=new URLSearchParams(location.search).get('view');
   const needsSettings=(current==='scan'&&!route[2])||(current==='demo'&&(demoView==='judge'||demoView==='on-chain'));
-  const navigation = {scan:'Check payment',activity:'Activity',treasury:'Treasury',demo:'Walkthrough'};
+  const navigation = {wallet:'Wallet',scan:'Check payment',activity:'Activity',treasury:'Treasury',demo:'Walkthrough'};
   useEffect(()=>{
     const request=new AbortController();
     get<Config>('/config',undefined,request.signal).then(setConfig).catch(()=>{if(!request.signal.aborted)setSettingsFailed(true);});
@@ -467,11 +447,11 @@ function App() {
   return <div className="shell">
     <a className="skip" href="#main">Skip to main content</a>
     <header className="topbar"><div className="topbar-inner">
-      <a className="brand" href="/scan"><span><Icon kind="brand" size={19}/></span>veto402</a>
+      <a className="brand" href="/"><span><Icon kind="brand" size={19}/></span>veto402</a>
       <nav aria-label="Main navigation">
-        {(['scan','activity','treasury','demo'] as const).map(page=><a key={page} href={'/'+page} aria-current={page===current?'page':undefined}><Icon kind={page} size={16}/>{navigation[page]}</a>)}
+        {(['wallet','scan','activity','treasury','demo'] as const).map(page=><a key={page} href={'/'+page} aria-current={page===current?'page':undefined}><Icon kind={page} size={16}/>{navigation[page]}</a>)}
       </nav>
-      <span className="network-mode"><i/> Test networks</span>
+      <button className="primary wallet-trigger" onClick={wallet.open}><Icon kind="wallet"/>{wallet.label}</button>{wallet.modal}
     </div></header>
     <main id="main" tabIndex={-1}>
       {needsSettings&&!config&&<div className="settings-state">
@@ -479,8 +459,8 @@ function App() {
           <button className="quiet" onClick={()=>{setSettingsFailed(false);setSettingsRetry(value=>value+1);}}>Retry settings</button></>:
           <Notice>Loading test network settings…</Notice>}
       </div>}
-      {current === 'demo' ? <DemoPage config={config}/>
-        : current === 'scan' ? <ScanPage config={config} reference={route[2]}/> : <OperatorPage view={current} selector={config?.selector}/>}
+      {current === 'wallet' ? <WalletPage wallet={wallet} treasury={config?.account}/> : current === 'demo' ? <DemoPage config={config}/>
+        : current === 'scan' ? <ScanPage config={config} reference={route[2]}/> : <OperatorPage wallet={wallet} view={current} selector={config?.selector}/>}
       <footer><span>veto402</span><span>Hedera Testnet · Base Sepolia</span></footer>
     </main>
   </div>;
