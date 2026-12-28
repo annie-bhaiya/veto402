@@ -1,3 +1,4 @@
+import {Agents} from './agents';
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import '@fontsource/instrument-sans/latin-400.css';
@@ -10,7 +11,7 @@ import { quotePayout, type DemoConfig as Config } from './demo-api';
 type Payload = {chainId:84532; account:string; target:string; calldata:string; value:string};
 type Receipt = {id:string; amount:string};
 type RecordData = {
-  id:string; payload:Payload; digest:string; verdict:string|null; execution:string; createdAt:string;
+  id:string; agentId?:string; payload:Payload; digest:string; verdict:string|null; execution:string; createdAt:string;
   paymentStatus:string; providerStatus:string; auditStatus:string; reviewId:string|null;
   incoming:Receipt|null; outgoing:Receipt|null; knownFees:string; margin:string|null;
   clearanceExpiresAt:string|null;
@@ -26,6 +27,8 @@ import {useWallet, WalletPage, type Wallet} from './wallet';
 
 function Icon({kind, size=18}: {kind:string; size?:number}) {
   const paths:Record<string,ReactNode> = {
+    agents:<><rect x="4" y="6" width="16" height="14" rx="3"/><path d="M12 3v3M9 11v2m6-2v2M9 16h6"/></>,
+    developers:<path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/>,
     wallet:<><rect x="3" y="6" width="18" height="14" rx="2"/><path d="M4 6l13-3v3m4 5h-6v4h6"/></>,
     brand:<><path d="M3 5h5l4 11 4-11h5"/><path d="M7 19h10M12 3v4"/></>,
     scan:<><path d="M8 3H4a1 1 0 0 0-1 1v4m13-5h4a1 1 0 0 1 1 1v4M3 16v4a1 1 0 0 0 1 1h4m13-5v4a1 1 0 0 1-1 1h-4M6 12h12"/><circle cx="12" cy="12" r="3"/></>,
@@ -174,7 +177,7 @@ function ScanPage({config, reference}: {config:Config|null;reference?:string}) {
     let timer:number|undefined;
     const refresh=async()=>{
       try {
-        const data=await get<RecordData>('/scans/'+reference,undefined,controller.signal);
+        const data=await get<RecordData>('/scans/'+reference,sessionStorage.getItem('veto.operator')??undefined,controller.signal);
         if (controller.signal.aborted) return;
         setScan(data);setLookupError('');
       } catch (problem) {
@@ -304,7 +307,8 @@ function ScanPage({config, reference}: {config:Config|null;reference?:string}) {
     </div>
   </>;
 }
-function OperatorPage({view,selector,wallet}: {wallet:Wallet;view:'activity'|'treasury';selector?:string}) {
+function OperatorPage({view,selector,wallet}: {wallet:Wallet;view:'activity'|'treasury'|'agents'|'developers';selector?:string}) {
+  const registry=view==='agents'||view==='developers';
   const [token,setToken] = useState(()=>sessionStorage.getItem('veto.operator') ?? '');
   const [input,setInput] = useState('');
   const [activity,setActivity] = useState<RecordData[]>([]);
@@ -322,7 +326,7 @@ function OperatorPage({view,selector,wallet}: {wallet:Wallet;view:'activity'|'tr
   const accessRejected = !token && !!error;
   const ownerConnected=!!policy && walletAddress===policy.owner.toLowerCase() && wallet.ready;
   const refresh = useCallback(async () => {
-    if (!token) return;
+    if (!token||registry) return;
     requestRef.current?.abort();
     const request=new AbortController();
     requestRef.current=request;
@@ -363,20 +367,27 @@ function OperatorPage({view,selector,wallet}: {wallet:Wallet;view:'activity'|'tr
     } catch(problem) {setWalletError((problem as Error).message);}
     finally{setSigning(false);}
   }
+  if(registry&&token)return <Agents developers={view==='developers'} token={token} lock={()=>{
+    sessionStorage.removeItem('veto.operator');setToken('');setError('Enter your operator access code to unlock this view.');
+  }}/>;
   return <>
-    <PageTitle title={view === 'activity' ? 'Payment activity' : 'Treasury'} description={view === 'activity' ?
+    <PageTitle title={registry?(view==='agents'?'AI agents':'Developer API keys'):view === 'activity' ? 'Payment activity' : 'Treasury'} description={registry?"Manage agent access to payment checks on Base Sepolia.":view === 'activity' ?
       'Follow paid checks from the customer’s fee to the supplier’s payment.' : 'See the rules on the team’s payment account and review payments waiting for the owner.'}>
       {token && <div className="actions"><button className="quiet" onClick={refresh} disabled={loading}>Refresh</button>
         <button className="quiet" onClick={()=>{requestRef.current?.abort();sessionStorage.removeItem('veto.operator');setToken('');setLoaded(false);setLoading(false);setError('');setActivity([]);setPolicy(null);setTx('');setWalletError('');}}><Icon kind="lock"/> Lock this view</button></div>}</PageTitle>
-    {!token && <div className="scan-grid"><section className="panel gate"><div className="panel-head"><div><h2>Unlock {view === 'activity' ? 'payment activity' : 'the treasury'}</h2><p>Use the access code issued by the person who runs this service.</p></div><Icon kind="lock" size={24}/></div>
+    {!token && <div className="scan-grid"><section className="panel gate"><div className="panel-head"><div><h2>Unlock {registry?view:view === 'activity' ? 'payment activity' : 'the treasury'}</h2><p>Use the access code issued by the person who runs this service.</p></div><Icon kind="lock" size={24}/></div>
       <form onSubmit={event=>{event.preventDefault();const value=input.trim();if(!value)return;setInput('');setError('');sessionStorage.setItem('veto.operator',value);setToken(value);}}>
         <div className="form-field"><label htmlFor="operator-code">Operator access code</label>
           <input id="operator-code" ref={accessField} type="password" required autoComplete="off" value={input} aria-invalid={accessRejected}
             aria-describedby={accessRejected?'operator-error':undefined} onChange={event=>{setInput(event.target.value);setError('');}}/>
           <FieldError id="operator-error" message={accessRejected?error:undefined}/></div>
         <button className="primary">Unlock {view}<Icon kind="arrow"/></button>
-      </form></section><aside className="panel context-panel"><h2>{view==='activity'?'What you can track':'Who can approve payments?'}</h2>
-      {view==='activity'?<NextSteps items={[
+      </form></section><aside className="panel context-panel"><h2>{registry?'Connect your AI agent':view==='activity'?'What you can track':'Who can approve payments?'}</h2>
+      {registry?<NextSteps items={[
+        ['Register an agent','Create an identity for your application.'],
+        ['Issue a key','Keep the developer credential on your server.'],
+        ['Connect the SDK','Simulate a payout before submitting a paid check.'],
+      ]}/>:view==='activity'?<NextSteps items={[
         ['The check fee','See which fees have arrived on Hedera.'],['The decision','See whether each payment passed the checks or needs a review.'],
         ['The payout','See whether the supplier was actually paid.'],
       ]}/>:<><p>The access code opens this view. Only the account owner’s wallet can approve or reject a request.</p><p>Larger payments must wait until the review period ends before the owner can approve them.</p></>}
@@ -387,7 +398,7 @@ function OperatorPage({view,selector,wallet}: {wallet:Wallet;view:'activity'|'tr
       <div className="panel-head"><div><h2>Recent checks</h2><p>{activity.length} {activity.length === 1 ? 'check' : 'checks'}</p></div><Icon kind="activity" size={24}/></div>
       {activity.length === 0 ? <div className="empty"><h3>No paid checks yet</h3><p>When a customer pays for a check, it appears here while Hedera confirms the fee.</p><a href="/scan">Check a payment <Icon kind="arrow" size={16}/></a></div> :
         activity.map(scan=><details key={scan.id}>
-          <summary><span><strong>{describe(scan.payload.calldata,selector)}</strong><small>{showDate(scan.createdAt)}</small></span>
+          <summary><span><strong>{describe(scan.payload.calldata,selector)}</strong><small>{showDate(scan.createdAt)}</small>{scan.agentId&&<small>Agent {scan.agentId}</small>}</span>
             <span>{scan.incoming ? number(scan.incoming.amount)+' HBAR fee' : 'Waiting for check fee'}</span><Pill>{scan.verdict ?? 'pending'}</Pill><Pill>{scan.execution}</Pill><Icon kind="chevron" size={16}/></summary>
           <RecordDetails scan={scan}/><a href={'/scan/'+scan.id}>Open the full result</a></details>)}
     </section>}
@@ -432,13 +443,13 @@ function OperatorPage({view,selector,wallet}: {wallet:Wallet;view:'activity'|'tr
 function App() {
   const wallet=useWallet();
   const route = location.pathname.split('/');
-  const current = !route[1] || route[1]==='wallet' ? 'wallet' : route[1] === 'activity' || route[1] === 'treasury' || route[1] === 'demo' ? route[1] : 'scan';
+  const current = !route[1] ? 'agents' : route[1]==='agents'||route[1]==='developers'||route[1]==='wallet'|| route[1] === 'activity' || route[1] === 'treasury' || route[1] === 'demo' ? route[1] : 'scan';
   const [config,setConfig] = useState<Config|null>(null);
   const [settingsFailed,setSettingsFailed] = useState(false);
   const [settingsRetry,setSettingsRetry] = useState(0);
   const demoView=new URLSearchParams(location.search).get('view');
   const needsSettings=(current==='scan'&&!route[2])||(current==='demo'&&(demoView==='judge'||demoView==='on-chain'));
-  const navigation = {wallet:'Wallet',scan:'Check payment',activity:'Activity',treasury:'Treasury',demo:'Walkthrough'};
+  const navigation = {agents:'Agents',developers:'Developers',wallet:'Wallet',scan:'Check payment',activity:'Activity',treasury:'Treasury',demo:'Walkthrough'};
   useEffect(()=>{
     const request=new AbortController();
     get<Config>('/config',undefined,request.signal).then(setConfig).catch(()=>{if(!request.signal.aborted)setSettingsFailed(true);});
@@ -450,7 +461,7 @@ function App() {
     <header className="topbar"><div className="topbar-inner">
       <a className="brand" href="/"><span><Icon kind="brand" size={19}/></span>veto402</a>
       <nav aria-label="Main navigation">
-        {(['wallet','scan','activity','treasury','demo'] as const).map(page=><a key={page} href={'/'+page} aria-current={page===current?'page':undefined}>
+        {(['agents','developers','scan','activity','treasury','wallet','demo'] as const).map(page=><a key={page} href={'/'+page} aria-current={page===current?'page':undefined}>
           <Icon kind={page} size={16}/><span className="nav-full">{navigation[page]}</span>
           <span className="nav-short">{page==='scan'?'Check':page==='demo'?'Demo':navigation[page]}</span></a>)}
       </nav>

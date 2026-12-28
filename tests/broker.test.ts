@@ -1,3 +1,4 @@
+import {Veto402,VetoError} from '../sdk/src/index.js';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -168,6 +169,42 @@ test('x402 middleware completes an upfront payment with the pinned Hedera client
     const retry = await fetch(url,request);
     assert.equal((await retry.json()).id,item.id);
     assert.equal(settlements,1);
+    const baseUrl=new URL(url).origin;
+    async function admin(path:string,method='GET',body?:object,token=secret){
+      return fetch(baseUrl+'/operator/'+path,{method,headers:{authorization:'Bearer '+token,'content-type':'application/json'},
+        body:body?JSON.stringify(body):undefined});
+    }
+    const a=await (await admin('agents','POST',{name:'Sales'})).json();
+    assert.equal((await admin('agents','POST',{name:'sales'})).status,409);
+    const b=await (await admin('agents','POST',{name:'Shipping'})).json();
+    const issue=async(id:string)=>(await admin('agents/'+id+'/keys','POST',{name:'Local'})).json();
+    const first=await issue(a.id);
+    const other=await issue(b.id);
+    assert.equal((await admin('agents','GET',undefined,first.secret)).status,401);
+    assert.equal((await admin('agents')).status,200);
+    assert.equal((await (await admin('agents')).text()).includes(first.secret),false);
+    const credentials={account:'0.0.21',privateKey:PrivateKey.generateECDSA().toString(),broker:'0.0.22',maxTinybars:'1000000'};
+    const client=new Veto402({baseUrl,apiKey:first.secret,payer:credentials});
+    assert.equal((await client.me()).id,a.id);
+    assert.equal((await client.preflight({...payload,value:'0'})).route,'blocked');
+    const scan=await client.scan(payload,key);
+    assert.equal(scan.agentId,a.id);
+    assert.notEqual(scan.id,item.id);
+    assert.equal((await client.scan(payload,key)).id,scan.id);
+    assert.equal(settlements,2);
+    assert.equal((await client.getScan(scan.id)).keyId,first.id);
+    assert.equal((await fetch(baseUrl+'/scans/'+scan.id)).status,404);
+    const second=new Veto402({baseUrl,apiKey:other.secret});
+    await assert.rejects(second.getScan(scan.id),e=>e instanceof VetoError&&e.status===404);
+    await admin('agents/'+a.id,'PATCH',{active:false});
+    await assert.rejects(client.me(),e=>e instanceof VetoError&&e.status===401);
+    assert.equal((await admin('agents/'+a.id+'/keys','POST',{name:'blocked'})).status,409);
+    await admin('agents/'+a.id,'PATCH',{active:true});
+    const replacement=await issue(a.id);
+    await admin('keys/'+first.id,'DELETE');
+    await assert.rejects(client.scan(payload,key),e=>e instanceof VetoError&&e.status===401);
+    assert.equal((await new Veto402({baseUrl,apiKey:replacement.secret}).getScan(scan.id)).id,scan.id);
+    assert.equal(settlements,2);
   } finally {
     await broker.drain();
     await Promise.all([api,facilitator].map(server=>new Promise<void>(resolve=>server.close(()=>resolve()))));
