@@ -108,7 +108,7 @@ export function Dashboard({page,wallet,children}:{page:Page;wallet:Wallet;childr
           mode==='signup'?'Use your work email. After you confirm it, you’ll need your team’s operator code to open the dashboard.':'Access your veto402 dashboard with your email and password.'}</p>
         {token&&<div className="code-help" id="code-help">
           <strong>Where do I get the operator code?</strong>
-          {local?<p>In the veto402 project folder, open <code>data/local-operator.txt</code>. Copy the single line inside and paste it below. The local dashboard creates this file when it starts.</p>:
+          {local?<p>In the veto402 project folder, open <code>data/local-operator.txt</code>. Copy the single line inside and paste it below. Keep this code private. Anyone with it can link an operator account.</p>:
             <p>Ask the person who runs this veto402 workspace for its operator code. If you manage the server, use the value of <code>OPERATOR_TOKEN</code> or the contents of the file named by <code>OPERATOR_TOKEN_FILE</code>.</p>}
           <a href="/docs#access" target="_blank" rel="noreferrer">Access help and troubleshooting</a>
         </div>}
@@ -122,7 +122,7 @@ export function Dashboard({page,wallet,children}:{page:Page;wallet:Wallet;childr
         </form>}
         <div className="auth-links">{token?<><button onClick={logout}>Sign out</button></>:
           <button onClick={()=>{setMessage('');setError('');setMode(mode==='signup'?'signin':'signup');}}>{mode==='signup'?'Already registered? Sign in':'New to veto402? Create account'}</button>}
-          <a href="/docs#access">How dashboard access works</a><a href="/demo">Try the walkthrough without an account</a></div>
+          {!token&&<a href="/docs#access">How dashboard access works</a>}<a href="/demo">Try the walkthrough without an account</a></div>
     </div></div>
   </div>;
   return <div className="console">
@@ -131,7 +131,7 @@ export function Dashboard({page,wallet,children}:{page:Page;wallet:Wallet;childr
         const [label,Icon]=pages[key];
         return <a key={key} href={key==='overview'?'/dashboard':'/dashboard/'+key} aria-current={key===page?'page':undefined}><Icon size={19}/>{label}</a>;
       })}</nav>
-      <a href={help[page]}><BookOpen size={18}/>Help for this page<ArrowUpRight size={15}/></a>
+      <a href={help[page]}><BookOpen size={18}/>Page guide<ArrowUpRight size={15}/></a>
       <small>{session.user.email}</small><button onClick={logout}><LogOut size={18}/>Sign out</button>
     </aside>
     <div className="workspace">

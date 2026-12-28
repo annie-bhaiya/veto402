@@ -1,5 +1,5 @@
 import {Policies,type Policy} from './policies';
-import {useEffect,useState,type FormEvent} from 'react';
+import {useEffect,useRef,useState,type FormEvent} from 'react';
 
 type Agent={policy:Policy;id:string;name:string;active:boolean;createdAt:string};
 type Key={id:string;agentId:string;name:string;prefix:string;createdAt:string;lastUsedAt:string|null;revokedAt:string|null};
@@ -24,6 +24,7 @@ if (agent.account && agent.target) {
 }`;
 
 export function Agents({token,developers,policies,lock}:{policies:boolean;token:string;developers:boolean;lock:()=>void}){
+  const guidance=useRef<HTMLDivElement>(null);
   const [data,setData]=useState<Registry>();
   const [selected,select]=useState(new URLSearchParams(location.search).get('agent')??'');
   const [name,setName]=useState('');
@@ -54,6 +55,9 @@ export function Agents({token,developers,policies,lock}:{policies:boolean;token:
     finally{setBusy(false);}
   }
   useEffect(()=>{void update();},[]);
+  useEffect(()=>{
+    if(!busy&&(error||notice||secret))guidance.current?.focus();
+  },[busy,error,notice,secret]);
   function create(event:FormEvent){
     event.preventDefault();
     if(!name.trim()||busy||secret)return;
@@ -81,20 +85,20 @@ export function Agents({token,developers,policies,lock}:{policies:boolean;token:
   </form>;
   return <>
     <header className="page-title"><div><h1>{policies?'Agent policies':developers?'Developer API keys':'AI agents'}</h1>
-      <p>{policies?'Set payment limits and execution permissions for each agent.':developers?'Manage server credentials for payment checks. Keys cannot sign or approve payments.':
+      <p>{policies?'Set payment limits and execution permissions for each agent.':developers?'Each key lets one agent check payments. If automation is enabled, it can also request a transfer. Only the owner can approve a review.':
         'Register software agents and manage their access to Base Sepolia payment checks.'}</p></div>
       <div className="actions"><button className="quiet" disabled={busy} onClick={()=>update()}>Refresh</button>
       </div></header>
-    {error&&<p role="alert" className="notice error">{error}</p>}
-    {notice&&<div role="status" className="notice follow">{notice}
-      {follow&&agent&&(!policies?<a className="primary" href={'/dashboard/policies?agent='+agent.id}>Review limits</a>:
+    {error&&<div ref={guidance} tabIndex={-1} role="alert" className="notice error">{error}</div>}
+    {!error&&notice&&<div ref={guidance} tabIndex={-1} role="status" className="notice follow">{notice}
+      {follow&&agent&&(developers?<a className="primary" href="/docs#quickstart">Connect your backend</a>:!policies?<a className="primary" href={'/dashboard/policies?agent='+agent.id}>Review limits</a>:
         !agent.active?<a href="/dashboard/agents">Resume agent</a>:live.length?<a className="primary" href={'/dashboard/scan?agent='+agent.id}>Simulate payment</a>:
         <a className="primary" href={'/dashboard/developers?agent='+agent.id}>Create an API key</a>)}</div>}
     {!data&&busy&&<p role="status">Loading agents…</p>}
     {data&&<div className="scan-grid registry">
       <section className="panel">
         <div className="panel-head"><h2>{policies?'Payment limits':developers?'API keys':'Registered agents'}</h2>
-          <span className="chain-chip">{policies?(agent?.policy.automation?'Automation enabled':'Manual submission'):developers?live.length+' active keys':data.agents.length+' registered'}</span></div>
+          <span className="chain-chip">{policies?(agent?.policy.automation?'Automation enabled':'Manual submission'):developers?live.length+(agent?.active?' active':' paused')+(live.length===1?' key':' keys'):data.agents.length+' registered'}</span></div>
         {developers||policies?agent?<><label className="agent-select">Agent
           <select disabled={busy||!!secret} value={agent.id} onChange={e=>{select(e.target.value);setConfirm('');setName('');setError('');setNotice('');setFollow(false);history.replaceState(null,'','?agent='+e.target.value);}}>
             {data.agents.map(a=><option value={a.id} key={a.id}>{a.name}{a.active?'':' (paused)'}</option>)}</select></label>
@@ -105,10 +109,10 @@ export function Agents({token,developers,policies,lock}:{policies:boolean;token:
               setFollow(true);setNotice('Policy saved for '+agent.name+'. Previously unsubmitted payments need a new check.');
             })}/>:<>
           {agent.active?form:<p className="notice">All keys are paused. <a href="/dashboard/agents">Resume the agent</a> to restore access.</p>}
-          {secret&&<div className="notice reveal" role="status"><strong>Save this key now</strong>
+          {secret&&<div ref={error?undefined:guidance} tabIndex={-1} className="notice reveal" role="status"><strong>Save this key now</strong>
             <p>Copy this key before leaving. Store it as <code>VETO_API_KEY</code> on your agent’s server. Keep it out of browser code and chat prompts.</p><code>{secret}</code>
             <div className="actions"><button className="primary" onClick={()=>copy(secret)}>{copied==='key'?'Copied':'Copy key'}</button>
-            <button className="quiet" onClick={()=>{setSecret('');setNotice('Run the connection example below. Refresh to see when the key was last used.');}}>I’ve saved it</button></div></div>}
+            <button className="quiet" onClick={()=>{setSecret('');setFollow(true);setNotice('Run the connection example with your saved key, then refresh to see when it was last used.');}}>I’ve saved it</button></div></div>}
           {!secret&&keys.length>0&&<p>Only the prefix is shown. Lost the key? Create a replacement, update your server, then revoke the old one. <a href="/docs#credentials">Key setup guide</a></p>}
           {keys.map(key=><article className="agent-row" key={key.id}>
             <div><h3>{key.name}</h3><code>{key.prefix}…</code>
@@ -125,7 +129,8 @@ export function Agents({token,developers,policies,lock}:{policies:boolean;token:
           {!agent&&<div className="empty"><h3>No agents yet</h3><p>Registration gives your agent an ID. You’ll choose how much it can spend next.</p></div>}
           {data.agents.map(a=><article key={a.id} className="agent-row">
             <div><h3>{a.name}</h3><code>{a.id}</code><small>{a.active?'Active':'Paused'} · {data.keys.filter(k=>k.agentId===a.id&&!k.revokedAt).length} unrevoked keys</small></div>
-            <div className="actions"><a className="quiet" href={'/dashboard/developers?agent='+a.id}>Manage keys</a><a className="quiet" href={'/dashboard/policies?agent='+a.id}>Policy</a>
+            <div className="actions"><a className="quiet" href={'/dashboard/policies?agent='+a.id}>Edit limits</a><a className="quiet" href={'/dashboard/developers?agent='+a.id}>Manage keys</a>
+              {a.active&&<a className="quiet" href={'/dashboard/scan?agent='+a.id}>Simulate</a>}
               <button className="quiet" disabled={busy} onClick={()=>update(async()=>{
                 await request('agents/'+a.id,'PATCH',{active:!a.active});
                 setNotice(a.name+(a.active?' paused. New authenticated requests are disabled.':' resumed.'));

@@ -222,3 +222,7 @@ input,textarea{border-color:#aaa5ad;caret-color:var(--ink)}
  .workspace .overview-grid .tasks{grid-row:1}
  .agent-form button{width:100%}
 }
+
+.follow,.reveal,.simulation,.notice.error{scroll-margin-block:24px}
+.code-help code{white-space:nowrap}
+@media(max-width:370px){.code-help code{white-space:normal}}

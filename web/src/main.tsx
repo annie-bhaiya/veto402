@@ -132,7 +132,7 @@ function RecordDetails({scan}: {scan:RecordData}) {
         scan.verdict==='review'?'Request an owner review to put this payment in the Treasury queue.':'The payment passed. Request execution to send it.'}
       {' '}<a href="/docs#submit">How to submit</a></Notice>}
     {scan.execution==='pending'&&<Notice>Waiting for a network receipt. Check the transaction link below before retrying.</Notice>}
-    {scan.queuedAt&&scan.execution==='unsubmitted'&&<Notice error={!!scan.queueError}>{scan.queueError??'Queued for the treasury worker.'}</Notice>}
+    {!expired&&scan.queuedAt&&scan.execution==='unsubmitted'&&<Notice error={!!scan.queueError}>{scan.queueError??'Queued for the treasury worker.'}</Notice>}
     {expired && <Notice error>The check expired before the payment was sent. Run a new check to continue.</Notice>}
     {scan.verdict==='blocked' && <Notice>{scan.result?.reasons[0]??'The payment did not pass the checks.'}</Notice>}
     {scan.execution === 'awaiting review' && <p>The owner can review this payment in <a href="/dashboard/treasury">Treasury</a>.</p>}
@@ -222,14 +222,14 @@ function ScanPage({config, reference,token}: {token?:string;config:Config|null;r
     if (quote) quotePanel.current?.focus();
   },[quote]);
   function update(field:PaymentField,value:string) {
-    setPayload(original => ({...original,[field]:value})); setQuote(null); setCopied(false); setError('');
+    setPayload(original => ({...original,[field]:value})); setPreview(null); setQuote(null); setCopied(false); setError('');
     setFieldErrors(current=>({...current,[field]:undefined}));
   }
   function sample(denied:boolean) {
     if (!config) return;
     setPayload({chainId:84532,account:config.account ?? '',target:(denied ? config.deniedTarget : config.target) ?? '',
       calldata:config.selector,value:config.sampleValue});
-    setQuote(null);setCopied(false);setError('');setFieldErrors({});
+    setPreview(null);setQuote(null);setCopied(false);setError('');setFieldErrors({});
   }
   async function requestQuote(event:FormEvent) {
     event.preventDefault();
@@ -291,7 +291,7 @@ function ScanPage({config, reference,token}: {token?:string;config:Config|null;r
     </PageTitle>
     <div className="scan-grid">
       <section className="panel payment-panel"><div className="panel-head"><div><h2>Proposed payment</h2><p>Start with the configured supplier. Change the amount or try an unfamiliar address to see what the rules allow.</p></div><span className="chain-chip"><i/> Base Sepolia</span></div>
-        {fee&&<p className="inline-fee">{quote?'Quoted check fee':'Estimated check fee'} <strong>{number(fee)} HBAR</strong></p>}
+        {fee&&config?.acceptsPayments&&<p className="inline-fee">{quote?'Quoted fee for a paid check':'Free simulation · optional paid check'} <strong>{number(fee)} HBAR</strong></p>}
         <form className="scan-form" noValidate onSubmit={requestQuote}>
           <label className="agent-select">Rules to check
             <select value={agentId} disabled={busy} onChange={e=>{setAgentId(e.target.value);setPreview(null);setQuote(null);setError('');}}>
@@ -303,7 +303,7 @@ function ScanPage({config, reference,token}: {token?:string;config:Config|null;r
           </label>
           {agentId&&!agent?.active&&<Notice>Choose an active agent or <a href="/dashboard/agents">manage agents</a>.</Notice>}
           <div className="samples" aria-label="Payment examples"><button type="button" className="quiet" onClick={()=>sample(false)} disabled={!config?.target}>Approved address example</button>
-            <button type="button" className="quiet" onClick={()=>sample(true)} disabled={!config?.deniedTarget}>Unfamiliar address example</button></div>
+            {config?.deniedTarget&&<button type="button" className="quiet" onClick={()=>sample(true)}>Unfamiliar address example</button>}</div>
           <div className="payment-route">
             <div className="form-field"><label htmlFor="payment-account"><span>From <small>Treasury address from your team settings</small></span></label>
               <textarea {...validation('account')} autoComplete="off" spellCheck={false} required rows={1} placeholder="0x…" value={payload.account} onChange={event=>update('account',event.target.value.trim())}/>
@@ -343,17 +343,17 @@ function ScanPage({config, reference,token}: {token?:string;config:Config|null;r
         </form>
       </section>
       <aside className="side-flow">
-        <section className="panel quote" ref={quotePanel} tabIndex={-1} aria-labelledby="scan-payment-title"><div className="panel-head"><div><h2 id="scan-payment-title">Fee for the check</h2><p>Paid to veto402 on Hedera Testnet</p></div><Icon kind="shield" size={25}/></div>
+        <section className="panel quote" ref={quotePanel} tabIndex={-1} aria-labelledby="scan-payment-title"><div className="panel-head"><div><h2 id="scan-payment-title">Optional paid check</h2><p>Simulations are free. A recorded check costs</p></div><Icon kind="shield" size={25}/></div>
           <p className="amount">{fee ? number(fee) : '—'} <span>HBAR</span></p>
           <Pill>{quote && config?.acceptsPayments ? 'payment required' : quote?'Quote only':'configured fee'}</Pill>
           <div className="sr-only" role="status">{copied ? 'Payment command copied.' : quote ? 'Fee quote ready.' : ''}</div>
-          {config && !config.acceptsPayments && <Notice>Paid checks are disabled here. You can still simulate payments for free. <a href="/docs#paid">Paid check setup</a></Notice>}
+          {config && !config.acceptsPayments && <Notice>Paid checks are disabled here. The fee shown is an estimate. <a href="/docs#paid">Paid check setup</a></Notice>}
           {quote && command && config?.acceptsPayments && <div className="quote-command">
             <p>Run this command in a terminal with your Hedera Testnet account. It pays the fee and returns a reference for tracking the check.</p><code>{command}</code>
             <button className="quiet" type="button" onClick={async()=>{setCopyError('');try{await navigator.clipboard.writeText(command);setCopied(true);}catch{setCopyError('Select and copy the command directly from this panel.');}}}><Icon kind="copy"/>{copied ? 'Copied' : 'Copy payment command'}</button>
             {copyError && <Notice error>{copyError}</Notice>}
           </div>}
-          {!quote&&<p className="quote-explainer">The HBAR fee buys a recorded check. It does not pay the supplier. {agentId&&<>To buy a check for this agent, use its key with the <a href="/docs#paid">SDK or MCP</a>.</>}</p>}
+          {!quote&&<p className="quote-explainer">The fee goes to veto402 on Hedera Testnet. It does not pay the supplier. {agentId&&<>To buy a check for this agent, use its key with the <a href="/docs#paid">SDK or MCP</a>.</>}</p>}
         </section>
         <section className="panel track"><h2>Track a check</h2><p>Paste the 32-character ID returned by the SDK or payer command, or copy the link from Activity. Free simulations have no ID.</p>
           <form noValidate onSubmit={openCheck}>
