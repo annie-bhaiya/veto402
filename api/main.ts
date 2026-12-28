@@ -1,4 +1,4 @@
-﻿import { resolve } from 'node:path';
+import { resolve } from 'node:path';
 import express from 'express';
 import { settings } from './config.js';
 import { buildApp } from './app.js';

@@ -20,6 +20,7 @@ type RecordData = {
 type Review = {id:string; target:string; value:string; selector:string; releaseAt:string; pending:boolean};
 type Policy = {address:string; owner:string; agent:string; role:string; agentAuthorized:boolean; cap:string;
   target:string; recipient:string; allowedTargets:string[]; timeLockSeconds:string; pending:Review[]; canApprove:boolean; canReject:boolean};
+import {encodeFunctionData,parseAbi} from 'viem';
 import {useWallet, WalletPage, submit, type Wallet} from './wallet';
 
 function Icon({kind, size=18}: {kind:string; size?:number}) {
@@ -354,7 +355,6 @@ function OperatorPage({view,selector,wallet}: {wallet:Wallet;view:'activity'|'tr
     if (!ethereum || !policy || !ownerConnected) return;
     setWalletError('');setSigning(true);
     try {
-      const {encodeFunctionData,parseAbi} = await import('viem');
       const abi = parseAbi(['function approveTimeLockExecution(uint256) returns (uint256)','function cancelTimeLockExecution(uint256) returns (uint256)']);
       const data = encodeFunctionData({abi,functionName:approve?'approveTimeLockExecution':'cancelTimeLockExecution',args:[BigInt(id)]});
       const hash=await submit(ethereum,walletAddress,policy.address,{data});
@@ -393,7 +393,7 @@ function OperatorPage({view,selector,wallet}: {wallet:Wallet;view:'activity'|'tr
     {token && loaded && view === 'treasury' && (policy ?
       <div className="scan-grid treasury-grid"><section className="panel">
         <div className="panel-head"><div><h2>Payments to review</h2><p>The owner can approve a request after its waiting period ends.</p></div><Icon kind="clock" size={24}/></div>
-        <button className="quiet" onClick={wallet.open}>{walletAddress?'Manage wallet':'Connect the owner?s wallet'}</button>
+        <button className="quiet" onClick={wallet.open}>{walletAddress?'Manage wallet':'Connect the owner’s wallet'}</button>
         {walletAddress && <p>{walletAddress!==policy.owner.toLowerCase()?'Connected wallet is not the account owner.':!wallet.ready?'Switch the wallet to Base Sepolia.':'Owner wallet connected on Base Sepolia.'}<br/><code>{walletAddress}</code></p>}
         {walletError && <Notice error>{walletError}</Notice>}
         {tx && <Notice>The request was sent to Base Sepolia. <Link href={'https://sepolia.basescan.org/tx/'+tx}>See the network receipt</Link></Notice>}
