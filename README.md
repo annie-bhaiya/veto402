@@ -2,9 +2,11 @@
 
 **[Open the live demo](https://veto402-agenticmarkets.azurewebsites.net/demo?view=judge)** to compare the approved and blocked Base Sepolia payments. No wallet is needed.
 
-veto402 helps teams give software agents permission to pay suppliers within limits. An agent can buy a check for a proposed payment in HBAR on Hedera Testnet. The supplier is paid separately in ETH from a governed account on Base Sepolia.
+veto402 helps teams give software agents permission to pay suppliers within limits. In the default setup, an agent can buy a check for a proposed payment in HBAR on Hedera Testnet. The supplier is paid separately in ETH from a governed account on Base Sepolia.
 
 For example, a team can let its operations agent handle routine hosting bills. A bill with an unapproved destination is blocked on-chain. A larger bill can be held for the treasury owner to approve after a waiting period.
+
+See [network setup](NETWORKS.md) for 20 wallet networks, eight ETH treasury networks and Hedera Testnet or Mainnet.
 
 ## Agent policies and automation
 
@@ -16,9 +18,9 @@ The public landing page is at / and the integration guide is at /docs. Sign in a
 
 For local integration testing with Node 24, run `npm ci` and `npm run dashboard:local`. Open [Dashboard](http://127.0.0.1:5182/dashboard). The generated operator code is in `data/local-operator.txt`. The loopback server uses an isolated SQLite database, reads treasury and RPC settings from .env, and disables paid scanning. Keep the data directory private. Other deployments require their own OPERATOR_TOKEN or OPERATOR_TOKEN_FILE.
 
-Open **Wallet** at `/wallet` and select a browser wallet. Switch to Base Sepolia when prompted. Use **Receive** to copy your address, **Send** for a personal test ETH transfer, or **Fund treasury** to deposit into the configured team account. Review the destination and amount before confirming in your wallet. The last transfer hash is kept in this tab for receipt tracking.
+Open **Wallet** at `/dashboard/wallet` and select a browser wallet. Choose the network and confirm the switch in your wallet. Use **Receive** to copy your address, **Send** for a personal native coin transfer, or **Fund treasury** to deposit into the configured team account. Review the destination and amount before confirming in your wallet. The last transfer hash is kept in this tab for receipt tracking.
 
-Personal transfers skip treasury checks. Use **Check payment** for a governed payout and **Treasury** for owner decisions. The SDK and the payer CLI support the Hedera Testnet check fee. Disconnecting in the app clears its wallet selection. Manage site permissions in your wallet.
+Personal transfers skip treasury checks. Use **Check payment** for a governed payout and **Treasury** for owner decisions. The SDK and the payer CLI support fees on the configured Hedera network. Disconnecting in the app clears its wallet selection. Manage site permissions in your wallet.
 
 ### Supabase sign-in
 

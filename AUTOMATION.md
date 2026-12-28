@@ -1,5 +1,7 @@
 # Agent policies, execution and MCP
 
+[Network configuration](NETWORKS.md) must match across the API, worker and MCP environment. Examples below use the default testnets.
+
 Run `npm ci` and `npm run build` under Node 24. The dashboard and agent use the same API. The worker is a separate process with signing access. All payments use test networks.
 
 ## Operator setup

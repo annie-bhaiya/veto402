@@ -32,6 +32,7 @@ export class Veto402 {
     }
     this.#chain=options.chainId??84532;
     this.#network=options.network??'hedera:testnet';
+    if(![1,10,8453,42161,84532,11155111,421614,11155420].includes(this.#chain)||!['hedera:testnet','hedera:mainnet'].includes(this.#network))throw Error('Unsupported network');
     const live=![84532,11155111,421614,11155420].includes(this.#chain)||this.#network==='hedera:mainnet';
     if(live&&options.allowMainnet!==true)throw Error('Explicit allowMainnet is required.');
     if(!/^veto_(test|live)_[A-Za-z0-9_-]{43}$/.test(options.apiKey)||!options.apiKey.startsWith(live?'veto_live_':'veto_test_'))

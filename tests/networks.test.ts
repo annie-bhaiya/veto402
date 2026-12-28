@@ -15,7 +15,7 @@ test('mainnets require explicit opt-in, RPC fallback stays on Base Sepolia',()=>
   assert.equal(new Set(networks.map(n=>n.id)).size,20);
   assert.equal(networks.filter(n=>n.testnet).length,10);
   assert.throws(()=>deployment({VETO_CHAIN_ID:'137'}),/Unsupported/);
-  assert.throws(()=>deployment({VETO_HEDERA_NETWORK:'previewnet'}),/testnet or mainnet/);
+  assert.throws(()=>deployment({VETO_HEDERA_NETWORK:'previewnet'}),/VETO_HEDERA_NETWORK/);
   assert.throws(()=>deployment({VETO_HEDERA_NETWORK:'mainnet'}),/ALLOW_MAINNET/);
   for(const c of treasuryChains){
     const env={VETO_CHAIN_ID:String(c.id),BASE_SEPOLIA_RPC_URL:'legacy'};

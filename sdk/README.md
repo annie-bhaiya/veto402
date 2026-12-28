@@ -1,6 +1,10 @@
 # @veto402/sdk
 
-Use Node 24 on your agent server. From the veto402 repository, run `npm ci`, then `npm pack ./sdk`. Install the resulting archive in your application with `npm install /path/to/veto402-sdk-0.2.0.tgz`. This package is distributed locally.
+Use Node 24 on your agent server. From the veto402 repository, run `npm ci`, then `npm pack ./sdk`. Install the resulting archive in your application with `npm install /path/to/veto402-sdk-0.3.0.tgz`. This package is distributed locally.
+
+## Select networks
+
+The examples use Base Sepolia and Hedera Testnet. Pin both options on each Veto402 client to match the operator's deployment. For Arbitrum Sepolia supply `chainId: 421614, network: 'hedera:testnet'`. Other Sepolia IDs are Ethereum 11155111, Base 84532 and OP 11155420. Mainnet IDs are Ethereum 1, Arbitrum 42161, Base 8453 and OP 10. For Hedera Mainnet use `network: 'hedera:mainnet'`. Either mainnet requires a deployment-issued veto_live_ key and explicit `allowMainnet: true`. Paid checks can spend real HBAR and execution may transfer real ETH.
 
 ## First connection
 
