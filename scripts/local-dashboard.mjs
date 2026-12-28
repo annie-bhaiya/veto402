@@ -1,0 +1,19 @@
+// Loopback-only registration and SDK development, isolated from paid worker state.
+import {randomBytes} from 'node:crypto';
+import {existsSync,mkdirSync,readFileSync,writeFileSync} from 'node:fs';
+import {parseEnv} from 'node:util';
+
+const settings=existsSync('.env')?parseEnv(readFileSync('.env','utf8')):{};
+for(const key of Object.keys(settings)){
+  if(key.startsWith('TREASURY_')||['BASE_SEPOLIA_RPC_URL','SCAN_FEE_TINYBARS'].includes(key))process.env[key]=settings[key];
+}
+mkdirSync('data',{recursive:true});
+const tokenFile='data/local-operator.txt';
+if(!existsSync(tokenFile))writeFileSync(tokenFile,randomBytes(32).toString('base64url'),{mode:0o600,flag:'wx'});
+for(const name of ['BROKER_HEDERA_ACCOUNT','BROKER_HEDERA_KEY','BROKER_HEDERA_KEY_FILE','OPERATOR_TOKEN','CLEARANCE_KEY','CLEARANCE_KEY_FILE']){
+  delete process.env[name];
+}
+Object.assign(process.env,{VETO_HOST:'127.0.0.1',PORT:'5182',WEB_ROOT:'web/dist',STATE_PATH:'data/local-dashboard.sqlite',
+  OPERATOR_TOKEN_FILE:tokenFile});
+console.log('Open http://127.0.0.1:5182/agents with the operator code in '+tokenFile+'. Paid scanning is disabled.');
+await import('../dist/api/main.js');
