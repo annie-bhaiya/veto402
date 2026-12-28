@@ -19,12 +19,12 @@ function serveDashboard(directory: string) {
   dashboard.use((_req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'no-referrer');
-    res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'");
+    res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self' https://nhsasemkkdgygwiejlye.supabase.co; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'");
     next();
   });
   dashboard.use('/api', app, (_req, res) => res.status(404).json({error:'API route not found'}));
   dashboard.use(express.static(root));
-  dashboard.get(['/', '/agents', '/policies', '/developers', '/wallet', '/scan', '/scan/:reference', '/activity', '/treasury', '/demo'], (_req, res) => {
+  dashboard.get(['/', '/docs', '/dashboard', '/dashboard/:page', '/dashboard/scan/:reference', '/agents', '/policies', '/developers', '/wallet', '/scan', '/scan/:reference', '/activity', '/treasury', '/demo'], (_req, res) => {
     res.sendFile('index.html', {root});
   });
   return dashboard;

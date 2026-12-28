@@ -18,14 +18,15 @@ const config={...settings(),operator,clearanceKey,treasury:payload.account,targe
   cap:'20',reviewAbove:'12',broker:undefined,rpc:undefined};
 test('operator policy, MCP preflight, explicit queue, budget and worker authorization',async()=>{
   const store=new ScanStore(':memory:');
-  const {app}=buildApp(config,store);
+  const {app}=buildApp(config,store,async token=>token==='test.session.token'?'alice':null);
   const server=app.listen(0,'127.0.0.1');
   await once(server,'listening');
   const address=server.address();
   assert.ok(address&&typeof address!=='string');
   const baseUrl='http://127.0.0.1:'+address.port;
+  await fetch(baseUrl+'/auth/link',{method:'POST',headers:{authorization:'Bearer test.session.token','content-type':'application/json'},body:JSON.stringify({code:operator})});
   const admin=(path:string,body:object,method='POST')=>fetch(baseUrl+'/operator/agents'+path,{
-    method,headers:{authorization:'Bearer '+operator,'content-type':'application/json'},body:JSON.stringify(body)});
+    method,headers:{authorization:'Bearer test.session.token','content-type':'application/json'},body:JSON.stringify(body)});
   const mcp=new Client({name:'veto-test',version:'1.0'});
   try{
     const agent=await (await admin('',{name:'Demo'})).json();

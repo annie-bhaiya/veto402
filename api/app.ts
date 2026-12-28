@@ -1,13 +1,13 @@
 import {policyCheck} from './policy.js';
 import {installAgents} from './agents.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import express, { type ErrorRequestHandler, type RequestHandler } from 'express';
+import express, { type ErrorRequestHandler } from 'express';
 import { HTTPFacilitatorClient, x402HTTPResourceServer, x402ResourceServer } from '@x402/core/server';
 import { paymentMiddlewareFromHTTPServer } from '@x402/express';
 import { ExactHederaScheme } from '@x402/hedera/exact/server';
 import { z } from 'zod';
 import { createBroker, paymentConfigured, view } from './broker.js';
-import { matches } from './clearance.js';
+import {installAuth,verifySession} from './auth.js';
 import type { Settings } from './config.js';
 import { demoDeployment } from './demo-deployment.js';
 import { paymentCandidate } from './hedera.js';
@@ -18,7 +18,7 @@ import { demoPayoutProof, particlePreflight, treasuryPolicy } from './treasury.j
 const idPattern = /^[a-zA-Z0-9_-]{32}$/;
 const requestKey = z.string().regex(/^[a-zA-Z0-9_-]{32,96}$/);
 
-export function buildApp(config: Settings, store: ScanStore) {
+export function buildApp(config: Settings, store: ScanStore,verify=verifySession) {
   const app = express();
   app.disable('x-powered-by');
   app.use(express.json({limit:'16kb', strict:true}));
@@ -27,13 +27,7 @@ export function buildApp(config: Settings, store: ScanStore) {
     res.setHeader('X-Content-Type-Options','nosniff');
     next();
   });
-  const auth: RequestHandler = (req,res,next) => {
-    if (!config.operator || !matches(req.get('authorization') ?? '', 'Bearer ' + config.operator)) {
-      res.status(401).json({error:'Operator token required'});
-      return;
-    }
-    next();
-  };
+  const {auth,identify}=installAuth(app,store,config.operator,verify);
   const agents=installAgents(app,store,config,auth);
   const broker = createBroker(config, store);
   const session = new AsyncLocalStorage<{payload:Payload; key:string; id?:string; agentId?:string; keyId?:string}>();
@@ -159,11 +153,11 @@ export function buildApp(config: Settings, store: ScanStore) {
     }
     res.status(202).json(view(config, store.get(id)!));
   });
-  app.get('/scans/:id', (req,res) => {
+  app.get('/scans/:id', async (req,res) => {
     const id = req.params.id;
     const scan = idPattern.test(id) ? store.get(id) : null;
     const header=req.get('authorization')??'';
-    const operator=config.operator && matches(header,'Bearer '+config.operator);
+    const operator=scan?.agentId && !header.startsWith('Bearer veto_test_') && (await identify(header))?.linked;
     if (!scan || (scan.agentId && !operator && agents.authenticate(header)?.id!==scan.agentId)) {
       res.status(404).json({error:'Scan reference was not found'});
       return;

@@ -103,7 +103,7 @@ test('persists single payment claim and resumes after provider and HCS failures'
 test('API validates before charging and rejects changed payloads on retries', async () => {
   const store = new ScanStore(':memory:');
   const scan = store.reserve(key,transactionDigest(payload),payload,'incoming-candidate')!;
-  const {app,broker} = buildApp({...config,broker:undefined,operator:secret},store);
+  const {app,broker} = buildApp({...config,broker:undefined,operator:secret},store,async token=>token==='test.session.token'?'alice':null);
   const server = app.listen(0,'127.0.0.1');
   await new Promise<void>(resolve => server.once('listening',resolve));
   const bound = server.address();
@@ -116,7 +116,12 @@ test('API validates before charging and rejects changed payloads on retries', as
     assert.equal((await post({...payload,value:'-1'})).status,400);
     assert.equal((await post({...payload,value:'2'})).status,409);
     assert.equal((await fetch(origin+'/operator/activity')).status,401);
-    assert.equal((await fetch(origin+'/operator/activity',{headers:{Authorization:'Bearer '+secret}})).status,200);
+    assert.equal((await fetch(origin+'/operator/activity',{headers:{Authorization:'Bearer '+secret}})).status,401);
+    const headers={Authorization:'Bearer test.session.token','content-type':'application/json'};
+    assert.equal((await fetch(origin+'/operator/activity',{headers})).status,403);
+    assert.equal((await fetch(origin+'/auth/link',{method:'POST',headers,body:JSON.stringify({code:'wrong'})})).status,403);
+    await fetch(origin+'/auth/link',{method:'POST',headers,body:JSON.stringify({code:secret})});
+    assert.equal((await fetch(origin+'/operator/activity',{headers})).status,200);
     const item = await (await fetch(origin+'/scans/'+scan.id)).json();
     assert.equal(item.id,scan.id);
     assert.equal(item.requestKey,undefined);
@@ -151,7 +156,7 @@ test('x402 middleware completes an upfront payment with the pinned Hedera client
   const {app,broker} = buildApp({...config,fee:'1000000',brokerKey:'unused',operator:secret,
     providerUrl:'https://example.test',providerPayTo:'0.0.23',providerMax:'500',
     agent:payload.target,treasury:payload.account,target:payload.target,cap:'1',rpc:host,
-    facilitator:host,mirror:host},store);
+    facilitator:host,mirror:host},store,async token=>token==='test.session.token'?'alice':null);
   const api = app.listen(0,'127.0.0.1');
   await new Promise<void>(resolve=>api.once('listening',resolve));
   const bound = api.address();
@@ -170,7 +175,8 @@ test('x402 middleware completes an upfront payment with the pinned Hedera client
     assert.equal((await retry.json()).id,item.id);
     assert.equal(settlements,1);
     const baseUrl=new URL(url).origin;
-    async function admin(path:string,method='GET',body?:object,token=secret){
+    await fetch(baseUrl+'/auth/link',{method:'POST',headers:{authorization:'Bearer test.session.token','content-type':'application/json'},body:JSON.stringify({code:secret})});
+    async function admin(path:string,method='GET',body?:object,token='test.session.token'){
       return fetch(baseUrl+'/operator/'+path,{method,headers:{authorization:'Bearer '+token,'content-type':'application/json'},
         body:body?JSON.stringify(body):undefined});
     }
