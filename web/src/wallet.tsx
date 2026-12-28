@@ -159,7 +159,7 @@ export function WalletPage({wallet,treasury}:{wallet:Wallet;treasury?:string|nul
     finally{setBusy(false);}
   }
   return <>
-    <header className="page-title"><div><h1>Wallet</h1><p>Send and receive test ETH on Base Sepolia.</p></div>
+    <header className="page-title"><div><h1>Wallet</h1><p>Use this page for personal test ETH transfers and treasury deposits. Agent setup and simulations work without a wallet.</p></div>
       <a className="quiet" href="/dashboard/scan">Check a team payment →</a></header>
     <div className="scan-grid wallet-grid">
       <aside className="side-flow">
@@ -186,13 +186,13 @@ export function WalletPage({wallet,treasury}:{wallet:Wallet;treasury?:string|nul
         </>:<>
           <h2>{review?'Review transfer':funding?'Fund the team account':'Send test ETH'}</h2>
           <p>{funding?'Deposit test ETH into the governed account. The treasury controls these funds after deposit.':'This transfer goes directly from your wallet and skips team payment checks.'}</p>
-          {funding&&!treasury?<p className="notice">No treasury configured. Check the API connection and treasury settings.</p>:
+          {funding&&!treasury?<p className="notice">No treasury configured. Ask your administrator for the team account. <a href="/docs#policies">Treasury setup</a></p>:
           <form className="scan-form" onSubmit={event=>{event.preventDefault();if(!busy)void transfer();}}>
             {review&&<label>From<code>{address}</code></label>}
             {review||funding?<label>{funding?'Team account':'To'}<code>{to}</code></label>:
-              <label>Recipient address<input placeholder="0x…" autoComplete="off" value={recipient} onChange={e=>setRecipient(e.target.value)}/></label>}
+              <label>Recipient address<small>Ask the recipient for their Base Sepolia address. Compare the full address before confirming.</small><input placeholder="0x…" autoComplete="off" value={recipient} onChange={e=>setRecipient(e.target.value)}/></label>}
             {review?<p><strong>{amount} ETH</strong> plus network fees on Base Sepolia. Verify the details in your wallet.</p>:
-              <label>Amount in ETH<input inputMode="decimal" placeholder="0.00" value={amount} onChange={e=>setAmount(e.target.value)}/></label>}
+              <label>Amount in ETH<small>Leave some test ETH for the network fee. <a href="/docs#wallet">How to get test ETH</a></small><input inputMode="decimal" placeholder="0.00" value={amount} onChange={e=>setAmount(e.target.value)}/></label>}
             {error&&<div role="alert" className="form-error">{error}</div>}
             {ready?<div className="actions"><button className="primary" disabled={busy||balance===undefined||status==='Pending'}>{busy?'Waiting for wallet…':review?'Confirm in wallet':'Review transfer →'}</button>
               {review&&<button type="button" className="quiet" disabled={busy} onClick={()=>setReview(false)}>Edit</button>}</div>:

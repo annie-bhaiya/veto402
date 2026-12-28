@@ -19,6 +19,7 @@ type Access={token:string;logout:()=>void};
 export function Dashboard({page,wallet,children}:{page:Page;wallet:Wallet;children:(access:Access)=>ReactNode}){
   const [client,setClient]=useState<SupabaseClient>();
   const [session,setSession]=useState<Session|null>();
+  const [checkFailed,setCheckFailed]=useState(false);
   const [local,setLocal]=useState(false);
   const [checked,setChecked]=useState('');
   const [linked,setLinked]=useState('');
@@ -41,7 +42,7 @@ export function Dashboard({page,wallet,children}:{page:Page;wallet:Wallet;childr
       setClient(auth);
       const {data}=auth.auth.onAuthStateChange((event,current)=>{
         if(!active)return;
-        if(!current){setChecked('');setLinked('');setStatus('');}else if(event==='SIGNED_IN')setStatus('');
+        if(!current){setChecked('');setLinked('');setCheckFailed(false);setStatus('');}else if(event==='SIGNED_IN')setStatus('');
         setSession(current);
       });
       stop=()=>data.subscription.unsubscribe();
@@ -58,9 +59,9 @@ export function Dashboard({page,wallet,children}:{page:Page;wallet:Wallet;childr
   useEffect(()=>{
     if(!token)return;
     let active=true;
-    setStatus('Verifying operator access…');setError('');setMessage('');
+    setCheckFailed(false);setStatus('Verifying operator access…');setError('');setMessage('');
     link().then(ok=>{if(active){setChecked(token);setLinked(ok?token:'');}})
-      .catch(e=>{if(active){setChecked(token);setLinked('');setError(e.message);}}).finally(()=>{if(active)setStatus('');});
+      .catch(e=>{if(active){setChecked(token);setLinked('');setCheckFailed(true);setError(e.message);}}).finally(()=>{if(active)setStatus('');});
     return ()=>{active=false;};
   },[token,retry]);
   async function logout(){
@@ -94,6 +95,11 @@ export function Dashboard({page,wallet,children}:{page:Page;wallet:Wallet;childr
   if(status||(token&&checked!==token))return <div className="session-loader" role="status" aria-live="polite">
     <img src="/veto.svg" width="48" height="44" alt="veto402"/><span>{status||'Opening your dashboard…'}</span>
   </div>;
+  if(token&&checkFailed)return <div className="session-loader access-failure">
+    <Brand/><h2>Couldn’t verify access</h2><p role="alert">{error}</p>
+    <div className="actions"><button className="primary" onClick={()=>reload(n=>n+1)}>Retry access check</button>
+    <button className="quiet" onClick={logout}>Sign out</button></div><a href="/docs#access">Access help</a>
+  </div>;
   if(!token||linked!==token)return <div className="auth-screen">
     <div className="auth-graphic"><Brand/><Art/><p>Keep watch over every agent payment.</p></div>
     <div className="auth-body"><Brand/><div>
@@ -115,10 +121,10 @@ export function Dashboard({page,wallet,children}:{page:Page;wallet:Wallet;childr
           <label>Password<input name="password" type="password" minLength={mode==='signup'?8:1} placeholder={mode==='signup'?'At least 8 characters':'Your password'} required autoComplete={mode==='signup'?'new-password':'current-password'}/></label></>}
           <button className="solid" disabled={busy}>{busy?'Please wait…':token?'Link account':mode==='signup'?'Create account':'Sign in'}<ArrowRight size={18}/></button>
         </form>}
-        <div className="auth-links">{token?<><button onClick={logout}>Sign out</button>{error&&<button onClick={()=>reload(n=>n+1)}>Retry access check</button>}</>:
+        <div className="auth-links">{token?<><button onClick={logout}>Sign out</button></>:
           <button onClick={()=>{setMessage('');setError('');setMode(mode==='signup'?'signin':'signup');}}>{mode==='signup'?'Already registered? Sign in':'New to veto402? Create account'}</button>}
           <a href="/docs#access">How dashboard access works</a><a href="/demo">Try the walkthrough without an account</a></div>
-      </>}
+      </>
     </div></div>
   </div>;
   return <div className="console">

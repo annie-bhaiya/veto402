@@ -57,7 +57,7 @@ export function Landing(){
       <section className="hero wrap">
         <div><h1>Let agents pay.<br/>Stay in <span>control.<svg viewBox="0 0 310 23" preserveAspectRatio="none" aria-hidden="true"><path d="M2 20Q124 -8 308 10Q191 7 3 23Z" fill="#ff5c16"/></svg></span></h1>
           <p>Set spending limits for AI agents, review risky payments, and block unauthorized transfers before they leave your treasury.</p>
-          <div className="cta"><a className="solid" href="/dashboard">Get started <ArrowRight size={20}/></a><a className="outline" href="/docs"><BookOpen size={18}/> Read the docs</a></div>
+          <div className="cta"><a className="solid" href="/dashboard">Open dashboard <ArrowRight size={20}/></a><a className="outline" href="/docs"><BookOpen size={18}/> Read the docs</a></div>
         </div>
         <Art/>
       </section>
@@ -77,19 +77,44 @@ export function Landing(){
     <div className="wrap end"><Brand/><a href="/docs">Documentation</a><a href="/dashboard">Dashboard</a></div></div>;
 }
 
-const topics=[['quickstart','Quickstart'],['policies','Payment policies'],['preflight','Free preflight'],['paid','Paid checks'],['submit','Execution & review'],['mcp','MCP server'],['api','API reference']];
+const topics=[['access','Dashboard access'],['quickstart','Quickstart'],['credentials','Keys & credentials'],['wallet','Wallet & test ETH'],['policies','Payment policies'],['preflight','Free preflight'],['paid','Paid checks'],['submit','Execution & review'],['mcp','MCP server'],['api','API reference']];
 export function Docs(){
   return <div className="public"><PublicHeader/><main className="wrap docs">
     <aside><h3>Documentation</h3>{topics.map(([id,title])=><a key={id} href={'#'+id}>{title}<ChevronRight size={15}/></a>)}</aside>
     <article><h1>Developer docs</h1><p>Connect an AI agent to a governed Base Sepolia treasury. Start with a free simulation, then add paid checks and optional execution.</p>
-      <Topic id="quickstart"><p>Sign in to the <a href="/dashboard">dashboard</a>, confirm your email, and link your operator code. Register an agent under Agents. In Developers, issue a key and save it on your server as <code>VETO_API_KEY</code>.</p>
+      <Topic id="access">
+        <p>Exploring? <a href="/demo">Try the walkthrough</a> with example funds. To manage a treasury, <a href="/dashboard">create an account</a>, confirm your email, then sign in and enter the operator code once.</p>
+        <h3>Where is the operator code?</h3>
+        <p><strong>Team workspace.</strong> Ask the administrator who runs veto402 to share the code securely. It grants operator access to all agents in this workspace. Never paste it into an AI chat or use it as an agent key.</p>
+        <p><strong>Local preview.</strong> Run <code>npm run dashboard:local</code> in the repository. Open <code>data/local-operator.txt</code> there and copy the single line. For Windows PowerShell, run this from the project folder to copy it without printing it.</p>
+        <Code>{'Get-Content -Raw data/local-operator.txt | Set-Clipboard'}</Code>
+        <p><strong>Self-hosted.</strong> Use the value of <code>OPERATOR_TOKEN</code> or the contents of the file referenced by <code>OPERATOR_TOKEN_FILE</code>. If neither exists, the administrator must configure a random secret of at least 32 bytes and restart the API.</p>
+        <p>If the code fails, check you’re on the right deployment and ask whether the code changed. A rotated code requires linking again. Email confirmation links only verify your email.</p>
+      </Topic>
+      <Topic id="quickstart"><ol>
+        <li><a href="/dashboard/agents">Register an agent</a> using a name you choose for your program.</li>
+        <li><a href="/dashboard/policies">Save its limits</a>. Leave automation off for your first test.</li>
+        <li><a href="/dashboard/scan">Simulate a payment</a> for free. Select the agent, keep the approved supplier and try 1 wei.</li>
+        <li>To connect your program, <a href="/dashboard/developers">create an API key</a> and store it on its server as <code>VETO_API_KEY</code>.</li>
+      </ol>
         <p>Install the SDK archive from the veto402 repository using Node.js 24. Run the first two commands in the repository and install the package in your agent project.</p>
         <Code>{'npm ci\nnpm pack ./sdk\n# In your agent project\nnpm install /path/to/veto402-sdk-0.2.0.tgz'}</Code>
-        <Code>{start}</Code><p>Keep the credential out of prompts and browser code. To rotate it, verify the replacement with <code>me()</code> before revoking the old key.</p></Topic>
-      <Topic id="policies"><p>Open Policies and set a maximum per payment, a rolling 24-hour budget and the amount above which the owner must review. All amounts are decimal strings in wei. A review threshold of zero requires approval for every payment.</p>
+        <p>Save this example as <code>check.mjs</code> in your agent project. Set the key in your server environment, then run <code>node check.mjs</code>. Your agent’s policy should print in the terminal.</p><Code>{start}</Code><p>Keep the credential out of prompts and browser code. To rotate it, verify the replacement with <code>me()</code> before revoking the old key.</p></Topic>
+      <Topic id="credentials">
+        <p><strong>Agent API key.</strong> In Developers, select the agent, choose a label like “Staging server” and click Create API key. Copy the full value immediately. If you lose it, create a replacement and revoke the old one.</p>
+        <p><strong>API base URL.</strong> Use this address for the SDK or <code>VETO_BASE_URL</code> on your MCP server. A localhost URL works only on the machine running the dashboard.</p>
+        <Code>{location.origin+'/api'}</Code>
+        <p><strong>Agent ID.</strong> Copy the ID under the agent name on the Agents page. The SDK finds the agent from its key.</p>
+        <p><strong>Check reference.</strong> The paid scan returns a 32-character <code>scan.id</code>. You can also open <a href="/dashboard/activity">Activity</a> and copy a full result link. A transaction hash identifies a network transfer instead.</p>
+      </Topic>
+      <Topic id="wallet"><p>Use an Ethereum wallet extension or its built-in browser. Open <a href="/dashboard/wallet">Wallet</a>, connect, switch to Base Sepolia and choose Receive to copy your address. Request test ETH from your team or a Base Sepolia faucet using that public address. Never share a recovery phrase.</p>
+      <p>Send moves your own test ETH directly. Fund treasury deposits it into the team account. To approve a request, connect the wallet matching the owner address on <a href="/dashboard/treasury">Treasury</a>.</p></Topic>
+      <Topic id="policies"><p>Ask the treasury administrator for the deployed Base Sepolia addresses. The API reads <code>TREASURY_ACCOUNT</code> (team account), <code>TREASURY_TARGET</code> (payout contract), <code>TREASURY_RECIPIENT</code> (supplier), and <code>TREASURY_CAP_WEI</code> (contract limit). These values come from the deployment, not your personal wallet.</p><p>Open Policies and set a maximum per payment, a rolling 24-hour budget and the amount above which the owner must review. All amounts are decimal strings in wei. A review threshold of zero requires approval for every payment.</p>
       <p>Pending transfers and outstanding reviews reserve budget. Saving new limits invalidates earlier unsubmitted checks. The fixed supplier and on-chain cap still apply.</p></Topic>
-      <Topic id="preflight"><p>Continue the quickstart to simulate a one-wei payment. Inspect the checks and route. A simulation never authorizes a transfer.</p><Code>{preview}</Code></Topic>
+      <Topic id="preflight"><p>Open <a href="/dashboard/scan">Check payment</a> for a browser simulation. To test the SDK instead, append this to the quickstart example to simulate a one-wei payment. Inspect the checks and route. A simulation never authorizes a transfer.</p><Code>{preview}</Code></Topic>
       <Topic id="paid"><p>A configured broker charges a Hedera Testnet fee through x402. Use a separate ECDSA payer and pin the broker ID and maximum fee. Persist one UUID per proposal and reuse it on retries. The local preview disables paid checks.</p>
+        <p>Get <code>PAYER_HEDERA_ACCOUNT</code> and its ECDSA key from a dedicated funded Hedera Testnet account. Ask the operator for <code>BROKER_HEDERA_ACCOUNT</code> and verify it independently. Set <code>MAX_SCAN_FEE_TINYBARS</code> to your own fee ceiling. One HBAR equals 100,000,000 tinybars.</p>
+        <p>Generate <code>PROPOSAL_UUID</code> once with <code>crypto.randomUUID()</code>, store it with the proposal, and pass that same value each time you retry. The example uses the payment from the free preflight above.</p>
         <Code>{`const paid = new Veto402({
   baseUrl: '${location.origin}/api',
   apiKey: process.env.VETO_API_KEY,
