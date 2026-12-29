@@ -10,7 +10,7 @@ export type Agent={chainName:string;network:FeeNetwork;policy:Policy;id:string;n
 export type Preflight={route:'automatic'|'review'|'blocked';simulation:'passed'|'reverted'|'unavailable'|'skipped';
   checks:Array<{label:string;status:'passed'|'blocked'|'unavailable';detail:string}>};
 export type Scan={network:FeeNetwork;digest:string;queuedAt:string|null;queueError:string|null;reviewId:string|null;id:string;agentId:string;keyId:string;payload:Payout;verdict:'cleared'|'review'|'blocked'|null;
-  auditStatus:string;paymentStatus:string;execution:string;clearanceExpiresAt:string|null;
+  auditStatus:string;paymentStatus:string;execution:string;settlementStage:string;clearanceExpiresAt:string|null;
   result:{reasons:string[];simulation:string;action:string}|null;links:Record<string,string|null>};
 export type Payer={account:string;privateKey:string;broker:string;maxTinybars:string};
 export class VetoError extends Error{

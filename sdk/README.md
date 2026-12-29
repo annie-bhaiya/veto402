@@ -1,5 +1,7 @@
 # @veto402/sdk
 
+**Install the local archive only. The npm registry name currently resolves to a different project.**
+
 Use Node 24 on your agent server. From the veto402 repository, run `npm ci`, then `npm pack ./sdk`. Install the resulting archive in your application with `npm install /path/to/veto402-sdk-0.3.0.tgz`. This package is distributed locally.
 
 ## Select networks
@@ -8,7 +10,7 @@ The examples use Base Sepolia and Hedera Testnet. Pin both options on each Veto4
 
 ## First connection
 
-Open **Agents** after signing in to the dashboard and linking the deployment's operator code, register a name and choose **Manage keys**. Issue one key per environment. Store it in a server secret manager as `VETO_API_KEY`. Keep secrets out of frontend code, agent prompts and logs. An API key authenticates one software agent. It grants no signing permission.
+Open **Agents** after signing in to the dashboard and accepting an invitation from its owner, register a name and choose **Manage keys**. Issue one key per environment. Read and simulation are the defaults. An administrator must explicitly grant buy and execute permissions. Rotate before expiry. Store it in a server secret manager as `VETO_API_KEY`. Keep secrets out of frontend code, agent prompts and logs. An API key authenticates one software agent. It grants no signing permission.
 
 Use the dashboard origin plus `/api` as `VETO_BASE_URL`. Local development uses `http://127.0.0.1:5182/api`. A direct Express API without a dashboard uses its origin without the suffix.
 

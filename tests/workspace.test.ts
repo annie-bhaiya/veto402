@@ -88,3 +88,35 @@ test('older reviews remain visible, history pages are disjoint and reconciliatio
   assert.ok(!f.store.batch('economics').some(row=>batch.some(b=>b.id===row.id)));
   assert.equal(policyFor(f.store,f.config,'agent').used,'1');
 });
+
+test('a recent second factor is required for privileged changes',async t=>{
+  const store=new ScanStore(':memory:');
+  const operator=randomBytes(32).toString('hex');
+  process.env.VETO_MFA='true';
+  const {app}=buildApp({...settings(),operator},store,async()=> 'verified-user');
+  const server=app.listen(0,'127.0.0.1');
+  t.after(()=>{server.close();store.close();delete process.env.VETO_MFA;});
+  await once(server,'listening');
+  const address=server.address();
+  assert.ok(address&&typeof address!=='string');
+  function send(path:string,age:number,aal='aal2'){
+    const claims={sub:'verified-user',aal,amr:[{method:'totp',timestamp:Math.floor(Date.now()/1000)-age}]};
+    const token='fixture.'+Buffer.from(JSON.stringify(claims)).toString('base64url')+'.test';
+    return fetch('http://127.0.0.1:'+address.port+path,{method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json'},
+      body:JSON.stringify(path==='/auth/link'?{code:operator}:{name:'Example'})});
+  }
+  assert.equal((await send('/auth/link',0,'aal1')).status,403);
+  assert.equal((await send('/auth/link',0)).status,200);
+  assert.equal((await send('/operator/agents',1000)).status,403);
+  assert.equal((await send('/operator/agents',0,'aal1')).status,403);
+  assert.equal((await send('/operator/agents',0)).status,201);
+});
+test('source budgets return retry metadata and keep readiness available',async t=>{
+  const f=await fixture();t.after(f.close);
+  let result;
+  for(let n=0;n<30;n++)result=await f.request('owner','/auth/link',{});
+  assert.equal(result?.status,429);
+  assert.ok(result?.headers.get('retry-after'));
+  assert.ok(result?.headers.get('x-request-id'));
+  assert.equal((await f.request('owner','/ready')).status,200);
+});

@@ -155,7 +155,7 @@ export function Dashboard({page,wallet,children,workspace,supplier}:{workspace?:
           mode==='signup'?'Use your work email. After you confirm it, you’ll need a workspace invitation to open the dashboard.':'Access your veto402 dashboard with your email and password.'}</p>
         {token&&<div className="code-help" id="code-help">
           <strong>Where do I get an invitation?</strong>
-          {local?<p>In the veto402 project folder, open <code>data/local-operator.txt</code>. Copy the single line inside and paste it below. Keep this code private. The first linked account owns this workspace. Other members need an invitation.</p>:
+          {local?<p>In the veto402 project folder, open <code>data/local-operator.txt</code>. Copy the single line inside and paste it below. Keep this code private. Only the local owner should use this file. Other members need an invitation.</p>:
             <p>Ask the workspace owner for a one-time invitation. If you manage the server, use the value of <code>OPERATOR_TOKEN</code> or the contents of the file named by <code>OPERATOR_TOKEN_FILE</code>.</p>}
           <a href="/docs#access" target="_blank" rel="noreferrer">Access help and troubleshooting</a>
         </div>}

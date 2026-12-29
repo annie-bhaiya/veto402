@@ -2,13 +2,13 @@
 
 [Network configuration](NETWORKS.md) must match across the API, worker and MCP environment. Examples below use the default testnets.
 
-Run `npm ci` and `npm run build` under Node 24. The dashboard and agent use the same API. The worker is a separate process with signing access. All payments use test networks.
+Run `npm ci` and `npm run build` under Node 24. The dashboard and agent use the same API. The worker is a separate process with signing access. These examples use test networks. Side-effecting tools require confirmed=true after explicit human approval.
 
 ## Operator setup
 
 1. Register an agent under **Agents**, issue a server key under **Developers**, then open **Policies**. Select the correct agent and verify the displayed Base Sepolia treasury, contract and fixed supplier.
 2. Set a positive payment maximum in wei, a rolling 24-hour budget at least as large as that maximum and a review threshold. Values above the threshold need owner approval. Zero requires review for every payment. Agent limits can tighten the deployment settings. They cannot raise them or change the on-chain allowlist.
-3. For automated submission, enable the checkbox and confirm. This lets **all active keys for the agent** queue their own checked payments. Keep credentials server-side. Each save creates a new revision and invalidates unsubmitted checks from prior revisions. Pausing or revoking a key blocks its new submissions. Already submitted transactions and on-chain reviews continue.
+3. For automated submission, enable the checkbox and confirm. This lets **only unexpired keys with execution permission** queue their own checked payments. Keep credentials server-side. Each save creates a new revision and invalidates unsubmitted checks from prior revisions. Pausing or revoking a key blocks its new submissions. Already submitted transactions and on-chain reviews continue.
 4. Start a fully configured broker and a separate worker sharing the same absolute STATE_PATH database on the same host. The registration preview from `npm run dashboard:local` disables paid scans. Use a dedicated environment for the worker with the same CLEARANCE_KEY, BASE_SEPOLIA_RPC_URL, TREASURY_ACCOUNT, TREASURY_TARGET, TREASURY_RECIPIENT, TREASURY_AGENT, TREASURY_SUBMITTER, TREASURY_CAP_WEI and TREASURY_REVIEW_ABOVE_WEI as the broker. Provide EVM_AGENT_KEY and EVM_SUBMITTER_KEY only to the worker. Signer and clearance secrets support the corresponding _FILE variables. Keep the owner key in its wallet.
 5. Run `node dist/scripts/treasury.js worker` with that environment or `npm run worker` with a dedicated .env. Use one worker per treasury. The broker continues reconciling receipts. Watch **Activity** and **Treasury** for submitted transactions and owner reviews.
 

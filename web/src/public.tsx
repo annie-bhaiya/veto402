@@ -130,7 +130,7 @@ export function Docs(){
         <li><a href="/dashboard/scan">Simulate a payment</a> for free. Select the agent, keep the approved supplier and try 1 wei.</li>
         <li>To connect your program, <a href="/dashboard/developers">create an API key</a> and store it on its server as <code>VETO_API_KEY</code>.</li>
       </ol>
-        <p>Install the SDK archive from the veto402 repository using Node.js 24. Run the first two commands in the repository and install the package in your agent project.</p>
+        <p>Install the SDK archive from this repository using Node.js 24. The registry package with the same name is unrelated. Run the first two commands in the repository and install the package in your agent project.</p>
         <Code>{'npm ci\nnpm pack ./sdk\n# In your agent project\nnpm install /path/to/veto402-sdk-0.3.0.tgz'}</Code>
         <p>Save this example as <code>check.mjs</code> in your agent project. Set the key in your server environment, then run <code>node check.mjs</code>. Your agent’s policy should print in the terminal.</p><Code>{start}</Code><p>Keep the credential out of prompts and browser code. To rotate it, verify the replacement with <code>me()</code> before revoking the old key.</p></Topic>
       <Topic id="credentials">
@@ -174,7 +174,7 @@ if (current.auditStatus === 'published' &&
       <Topic id="mcp"><p>Run <code>npm run build:api</code>. Configure your stdio client with the absolute script path and supply the key through its secret environment.</p>
         <Code>{JSON.stringify({mcpServers:{veto402:{command:'node',args:['/path/to/veto402/dist/scripts/mcp.js'],env:{VETO_BASE_URL:location.origin+'/api',VETO_API_KEY:'<agent key>'}}}},null,2)}</Code>
         <p>The default tools are <code>get_spending_limits</code>, <code>check_transaction</code> and <code>get_payment_status</code>. Set <code>VETO_MCP_PAID=true</code> with the payer variables above to enable <code>purchase_scan</code>. Set <code>VETO_MCP_EXECUTION=true</code> for <code>request_execution</code>.</p></Topic>
-      <Topic id="api"><p>Use a bearer agent key. Prefix these paths with <code>/api</code> on the dashboard host.</p>
+      <Topic id="api"><p><a href="/openapi.json">Download the developer API contract (OpenAPI 3.1)</a></p><p>Use a bearer agent key. Prefix these paths with <code>/api</code> on the dashboard host.</p>
         {['GET /developer/me','POST /developer/preflight','POST /scan','GET /scans/:id','POST /developer/executions/:id'].map((path,i)=><p key={path}><code>{path}</code><br/>{['Agent identity, spending policy and route.','Simulate the supplied payment.','Request an x402 check with an Idempotency-Key header.','Read a scan belonging to this agent.','Queue an audited payment using the original key and digest.'][i]}</p>)}</Topic>
     </article>
   </main></div>;
