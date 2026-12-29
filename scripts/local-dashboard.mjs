@@ -16,11 +16,18 @@ for(const name of ['BROKER_HEDERA_ACCOUNT','BROKER_HEDERA_KEY','BROKER_HEDERA_KE
 }
 Object.assign(process.env,{VETO_LOCAL_PREVIEW:'1',VETO_HOST:'127.0.0.1',PORT:'5182',WEB_ROOT:'web/dist',STATE_PATH:selected.profile==='84532/testnet'?'data/local-dashboard.sqlite':'data/local-dashboard-'+selected.info.id+'-'+selected.fee+'.sqlite',
   OPERATOR_TOKEN_FILE:tokenFile});
-console.log('Open http://127.0.0.1:5182/dashboard and link your account with the operator code in '+tokenFile+'. Paid scanning is disabled.');
+// Vite strips /api and serves the frontend itself during development.
+const vite=process.argv.includes('--vite');
+if(vite){
+  delete process.env.WEB_ROOT;
+  process.env.PORT='8080';
+}
+const dashboardUrl='http://127.0.0.1:'+(vite?'5173':'5182')+'/dashboard';
+console.log('Open '+dashboardUrl+' and link your account with the operator code in '+tokenFile+'. Paid scanning is disabled.');
 // Supabase's default local email confirmation link returns to localhost:3000.
 const {createServer}=await import('node:http');
 const callback=createServer((_req,res)=>{
-  res.writeHead(302,{Location:'http://127.0.0.1:5182/dashboard','Cache-Control':'no-store'});
+  res.writeHead(302,{Location:dashboardUrl,'Cache-Control':'no-store'});
   res.end();
 });
 callback.on('error',()=>console.warn('Port 3000 unavailable. Configure the Supabase site URL for this preview.'));
