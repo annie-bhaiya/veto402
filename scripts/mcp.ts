@@ -35,9 +35,9 @@ server.registerTool('check_transaction',{description:'Free '+selected.info.name+
 server.registerTool('get_payment_status',{description:'Read the scan verdict, audit, execution queue and receipts for this agent.',inputSchema:{scanId},annotations:read},
   ({scanId})=>respond(()=>client.getScan(scanId)));
 if(paid)server.registerTool('purchase_scan',{description:'Spend Hedera '+selected.fee+' HBAR on one check. Reuse the proposal UUID on retries. This does not submit the payout.',
-  inputSchema:{value,proposalId:z.uuid()},annotations:write},
+  inputSchema:{value,proposalId:z.uuid(),confirmed:z.literal(true).describe('Obtain explicit approval for the displayed HBAR fee before purchase')},annotations:write},
   ({value,proposalId})=>respond(async()=>client.scan(await payout(value),proposalId)));
 if(execution)server.registerTool('request_execution',{description:'Queue a '+selected.info.name+' treasury payment or timelocked owner review for an audited scan. Verify its amount, recipient and digest first. This may move ETH.',
-  inputSchema:{scanId,digest:z.string().regex(/^0x[0-9a-f]{64}$/)},annotations:write},
+  inputSchema:{scanId,confirmed:z.literal(true).describe('Obtain explicit approval for this exact ETH amount, recipient, network and digest'),digest:z.string().regex(/^0x[0-9a-f]{64}$/)},annotations:write},
   ({scanId,digest})=>respond(()=>client.requestExecution(scanId,digest)));
 await server.connect(new StdioServerTransport());

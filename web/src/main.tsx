@@ -418,7 +418,7 @@ function OperatorPage({view,selector,wallet,token,logout,feeNetwork}: {feeNetwor
     return ()=>window.clearInterval(timer);
   },[policy]);
   async function review(id:string,approve:boolean) {
-    if (!ethereum || !policy || !ownerConnected) return;
+    if (!ethereum || !policy || !ownerConnected || wallet.sandbox) return;
     if(!wallet.network.testnet&&!window.confirm((approve?'Approve payment '+id+' and release real ETH':'Reject payment '+id)+' on '+chainName+' mainnet? You will pay gas.'))return;
     setWalletError('');setSigning(true);
     try {
@@ -477,7 +477,7 @@ function OperatorPage({view,selector,wallet,token,logout,feeNetwork}: {feeNetwor
     </section>}
     {token && loaded && view === 'treasury' && (policy ?
       <div className="scan-grid treasury-grid"><section className="panel">
-        <div className="panel-head"><div><h2>Payments to review</h2><p>Only the owner can sign decisions. Connect the wallet for the address below on {chainName}. Approval becomes available after the waiting period.</p></div><Icon kind="clock" size={24}/></div>
+        <div className="panel-head"><div><h2>Payments to review</h2><p>{wallet.sandbox?'Signing is disabled in the sandbox.':'Only the owner can sign decisions.'} Connect the wallet for the address below on {chainName}. Approval becomes available after the waiting period.</p></div><Icon kind="clock" size={24}/></div>
         <p>Owner wallet <code>{policy.owner}</code></p><button className="quiet" onClick={wallet.open}>{walletAddress?'Manage wallet':'Connect the owner’s wallet'}</button>
         {walletAddress && <p>{walletAddress!==policy.owner.toLowerCase()?'Connected wallet is not the account owner.':!wallet.ready?'Switch the wallet to '+chainName+'.':'Owner wallet connected on '+chainName+'.'}<br/><code>{walletAddress}</code></p>}
         {walletError && <Notice error>{walletError}</Notice>}
@@ -485,7 +485,7 @@ function OperatorPage({view,selector,wallet,token,logout,feeNetwork}: {feeNetwor
         {policy.pending.length === 0 && <div className="empty"><h3>No payments waiting for review</h3><p>A payment appears here after the agent requests owner approval.</p></div>}
         {policy.pending.map(item=>{
           const supplierPayment=item.target.toLowerCase()===policy.target?.toLowerCase() && item.selector.toLowerCase()===selector;
-          const available=item.pending && (policy.canApprove || policy.canReject) && policy.allowedTargets.some(target=>target.toLowerCase()===item.target.toLowerCase());
+          const available=!wallet.sandbox && item.pending && (policy.canApprove || policy.canReject) && policy.allowedTargets.some(target=>target.toLowerCase()===item.target.toLowerCase());
           return <article className="review" key={item.id}>
           <h3>Payment request {item.id}</h3><p><strong>{number(item.value,18)} ETH</strong> <small>({showWei(item.value)})</small></p>
           {supplierPayment ? <><p>Supplier receiving account <code>{policy.recipient}</code></p>

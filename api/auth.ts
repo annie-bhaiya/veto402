@@ -39,14 +39,15 @@ export function installAuth(app:Express,store:ScanStore,operator:string|undefine
     const row=db.prepare('SELECT proof FROM operator_links WHERE user_id=?').get(id);
     const member=db.prepare('SELECT role FROM members WHERE id=?').get(id);
     const linked=!!member&&!!row&&matches(String(row.proof),proof(id));
-    let recent=false;
+    let recent=false,assured=true;
     if(production||process.env.VETO_MFA==='true'){
       // Only inspect assurance after getUser has authenticated this exact token.
       const claims=JSON.parse(Buffer.from(header.split('.')[1],'base64url').toString());
-      recent=claims.sub===id&&claims.aal==='aal2'&&claims.amr?.some((entry:{method:string;timestamp:number})=>
+      assured=claims.sub===id&&claims.aal==='aal2';
+      recent=assured&&claims.amr?.some((entry:{method:string;timestamp:number})=>
         entry.method==='totp'&&entry.timestamp>Date.now()/1000-900);
     }else recent=true;
-    return {id,recent,linked,role:String(member?.role??'')};
+    return {id,recent,assured,linked:linked&&assured,role:String(member?.role??'')};
   }
   app.get('/auth/config',(_req,res)=>res.json({url,publishableKey,mfa:production||process.env.VETO_MFA==="true",localPreview:process.env.VETO_LOCAL_PREVIEW==='1'}));
   app.post('/auth/link',async(req,res)=>{

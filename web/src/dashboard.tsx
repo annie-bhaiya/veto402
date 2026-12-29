@@ -195,7 +195,7 @@ export function Dashboard({page,wallet,children,workspace,supplier}:{workspace?:
 type Row={id:string;agentId?:string;createdAt:string;verdict:string|null;execution:string;payload:{value:string}};
 type Registry={agents:{id:string;name:string;active:boolean;policy:{revision:number;treasuryCap:string|null}}[];keys:{agentId:string;lastUsedAt:string|null;revokedAt:string|null}[]};
 function Overview({token}:{token:string}){
-  const [state,setState]=useState<{registry:Registry;rows:Row[];count:number}>();
+  const [state,setState]=useState<{registry:Registry;rows:Row[];count:number;alerts:{id:string;reason:string}[]}>();
   const [error,setError]=useState('');
   const [tick,refresh]=useState(0);
   const [busy,setBusy]=useState(true);
@@ -206,10 +206,14 @@ function Overview({token}:{token:string}){
       const r=await fetch('/api/operator/'+name,{headers:{authorization:'Bearer '+token},signal:AbortSignal.any([controller.signal,AbortSignal.timeout(12000)])});
       if(!r.ok)throw Error('Could not load this workspace. Refresh or sign in again.');
       return r.json();
-    })).then(([registry,rows,reviews])=>setState({registry,rows,count:reviews.count})).catch(e=>{if(!controller.signal.aborted)setError(e.message);})
+    })).then(([registry,rows,reviews])=>setState({registry,rows,count:reviews.count,alerts:reviews.alerts})).catch(e=>{if(!controller.signal.aborted)setError(e.message);})
     .finally(()=>{if(!controller.signal.aborted)setBusy(false);});
     return ()=>controller.abort();
   },[token,tick]);
+  useEffect(()=>{
+    const timer=window.setInterval(()=>{if(!document.hidden)refresh(n=>n+1);},60000);
+    return ()=>window.clearInterval(timer);
+  },[]);
   const rows=state?.rows??[], agents=state?.registry.agents??[];
   const active=agents.filter(a=>a.active).length;
   const reviews=state?.count??0;
@@ -217,6 +221,7 @@ function Overview({token}:{token:string}){
     <button className="quiet" disabled={busy} onClick={()=>refresh(t=>t+1)}><RefreshCw size={16}/>{busy?'Loading…':'Refresh'}</button></header>
     {error&&<p className="notice error">{error}</p>}
     {state&&<>
+      {!!state.alerts?.length&&<section className="notice"><strong>Payment alerts</strong>{state.alerts.map(a=><p key={a.id}><a href={'/dashboard/scan/'+a.id}>{a.reason} · {a.id.slice(0,8)}</a></p>)}</section>}
       {reviews>0&&<p className="notice review-prompt"><strong>{reviews} {reviews===1?'payment needs':'payments need'} owner review.</strong> <a href="/dashboard/treasury">Open the review queue</a></p>}
       <section className="stats">{[['Active agents',active,'agents'],['Checks cleared',rows.filter(r=>r.verdict==='cleared').length,'activity'],['Awaiting review',reviews,'treasury'],['Blocked',rows.filter(r=>r.verdict==='blocked').length,'activity']].map(([label,value,path])=>
         <a key={label} href={'/dashboard/'+path}>{label}<strong>{value}<ArrowUpRight size={20}/></strong></a>)}</section>

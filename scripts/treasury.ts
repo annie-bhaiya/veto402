@@ -49,6 +49,7 @@ function receiptFor(client: ChainClient, hash: Hex) {
 async function submitStore(mode: 'execute'|'request',reference=arg,automatic=false) {
   const store = new ScanStore(config.state);
   try {
+    migrate(store);
     let scan = store.get(reference ?? '');
     if (!scan || scan.payload.account !== treasury || scan.payload.target !== target) throw new Error('Scan does not match the configured treasury');
     const payload = !automatic && supplied ? payloadSchema.parse(JSON.parse(supplied)) : payloadSchema.parse(scan.payload);

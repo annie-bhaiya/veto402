@@ -23,6 +23,7 @@ const requestKey = z.string().regex(/^[a-zA-Z0-9_-]{32,96}$/);
 
 export function buildApp(config: Settings, store: ScanStore,verify=verifySession) {
   const app = express();
+  if(process.env.VETO_PROXY_HOPS==='1')app.set('trust proxy',1);
   const metrics=installOperations(app,store);
   app.disable('x-powered-by');
   app.use(express.json({limit:'16kb', strict:true}));
@@ -37,7 +38,7 @@ export function buildApp(config: Settings, store: ScanStore,verify=verifySession
   const agents=installAgents(app,store,config,auth);
   const broker = createBroker(config, store);
   const session = new AsyncLocalStorage<{payload:Payload; key:string; id?:string; agentId?:string; keyId?:string}>();
-  const pay = config.broker ? (() => {
+  const pay = config.broker && !sandbox ? (() => {
     const resource = new x402ResourceServer(new HTTPFacilitatorClient({url:config.facilitator, timeoutMs:7500}))
       .register(network, new ExactHederaScheme())
       .onBeforeSettle(async ({paymentPayload, requirements}) => {
@@ -80,7 +81,8 @@ export function buildApp(config: Settings, store: ScanStore,verify=verifySession
   app.get('/health', (_req,res) => res.json({status:'alive'}));
   app.get('/ready', (_req,res) => {
     store.ready();
-    res.json({status:'ready'});
+    res.json({status:'ready',buildId:process.env.VETO_BUILD_ID??'development',apiVersion:1,
+      capabilities:{authConfigured:!!config.operator,rpcConfigured:!!config.rpc,paidConfigured:paymentConfigured(config),sandbox}});
   });
   app.get('/config', (_req,res) => res.json({
     sandbox,workspace,chainId:selected.info.id,chainName:selected.info.name,network, asset, fee:config.fee, broker:config.broker ?? null, acceptsPayments:paymentConfigured(config),

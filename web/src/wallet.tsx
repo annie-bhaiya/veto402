@@ -151,6 +151,7 @@ export function WalletPage({wallet,treasury}:{wallet:Wallet;treasury?:string|nul
     return ()=>{active=false;clearTimeout(timer);};
   },[hash,ready,provider]);
   async function transfer(){
+    if(wallet.sandbox&&!testnet){setError('Choose a test network in this sandbox.');return;}
     setError('');
     if(!provider||!ready||(funding&&network.id!==wallet.treasuryId))return;
     if(!isAddress(to)||to.toLowerCase()===zeroAddress||to.toLowerCase()===address){

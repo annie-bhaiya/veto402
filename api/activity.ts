@@ -8,7 +8,15 @@ export function activity(app:Express,store:ScanStore,config:Settings,auth:Reques
   const db=store.db;
   app.get('/operator/reviews',auth,(_req,res)=>{
     const count=db.prepare("SELECT count(*) AS count FROM scans WHERE json_extract(body,'$.execution')='awaiting review'").get()!.count;
-    res.json({count});
+    const now=Date.now();
+    const alerts=db.prepare(`SELECT s.id,CASE
+      WHEN json_extract(body,'$.execution')='awaiting review' AND a.due<? THEN 'Overdue owner follow-up'
+      WHEN json_extract(body,'$.execution')='awaiting review' AND CAST(json_extract(body,'$.reviewReleaseAt') AS INTEGER)<=? THEN 'Owner review available'
+      WHEN json_extract(body,'$.queueError') IS NOT NULL OR json_extract(body,'$.execution')='reverted' THEN 'Payment needs attention'
+      WHEN json_extract(body,'$.execution')='unsubmitted' AND json_extract(body,'$.result.expiresAt') BETWEEN ? AND ? THEN 'Clearance expires soon'
+      END AS reason FROM scans s LEFT JOIN assignments a ON s.id=a.scan
+      WHERE reason IS NOT NULL ORDER BY s.rowid DESC LIMIT 8`).all(now,Math.floor(now/1000),new Date(now).toISOString(),new Date(now+60000).toISOString());
+    res.json({count,alerts});
   });
   app.post('/operator/reviews/:id/assign',auth,(req,res)=>{
     const id=String(req.params.id),user=req.body?.assignee;
