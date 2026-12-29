@@ -141,3 +141,15 @@ test('a receipt cannot finalize until its canonical block is finalized',async()=
     assert.equal(final?.executionGasWei,'20');
   }finally{store.close();}
 });
+
+test('fee reservations consume key budgets before a second purchase',async t=>{
+  const f=await fixture();t.after(f.close);
+  const {id}=await (await f.admin('agents',{name:'Billing'})).json();
+  const key=await (await f.admin('agents/'+id+'/keys',{name:'Fees',scopes:['buy'],feeBudget:f.config.fee})).json();
+  f.store.reserve('first',transactionDigest(payload),payload,'payment',id,key.id,0,f.config.fee);
+  const result=await fetch((await f.admin('reviews')).url.replace('/operator/reviews','/scan'),{
+    method:'POST',headers:{authorization:'Bearer '+key.secret,'content-type':'application/json','idempotency-key':'second'.repeat(6)},body:JSON.stringify(payload)
+  });
+  assert.equal(result.status,409);
+  assert.match((await result.json()).error,/budget/);
+});

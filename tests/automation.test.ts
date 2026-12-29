@@ -73,6 +73,10 @@ test('operator policy, MCP preflight, explicit queue, budget and worker authoriz
     assert.ok(queued.queuedAt);
     assert.equal((await client.requestExecution(first.id,first.digest)).queuedAt,queued.queuedAt);
     assert.equal(nextExecution(store,config)?.id,first.id);
+    process.env.VETO_PAUSE_BROADCAST='true';
+    assert.equal(nextExecution(store,config),undefined);
+    delete process.env.VETO_PAUSE_BROADCAST;
+    assert.equal(nextExecution(store,config)?.id,first.id);
     const second=prepare('second','review','8');
     await client.requestExecution(second.id,second.digest);
     store.change(first.id,row=>({...row,execution:'pending'}));
