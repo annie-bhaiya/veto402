@@ -77,6 +77,16 @@ test('operator policy, MCP preflight, explicit queue, budget and worker authoriz
     assert.equal(nextExecution(store,config),undefined);
     delete process.env.VETO_PAUSE_BROADCAST;
     assert.equal(nextExecution(store,config)?.id,first.id);
+    const withExecution=new Client({name:'sandbox-execution',version:'1'});
+    try{
+      await withExecution.connect(new StdioClientTransport({command:process.execPath,args:['dist/scripts/mcp.js'],
+        env:{VETO_API_KEY:key.secret,VETO_BASE_URL:baseUrl,VETO_MCP_EXECUTION:'true'}}));
+      const call=(confirmed:boolean)=>withExecution.callTool({name:'request_execution',arguments:{scanId:first.id,digest:first.digest,confirmed}});
+      assert.equal((await call(false)).isError,true);
+      assert.ok(!(await call(true)).isError);
+      assert.ok(!(await call(true)).isError);
+      assert.equal(store.get(first.id)?.queuedAt,queued.queuedAt);
+    }finally{await withExecution.close();}
     const second=prepare('second','review','8');
     await client.requestExecution(second.id,second.digest);
     store.change(first.id,row=>({...row,execution:'pending'}));
@@ -86,6 +96,12 @@ test('operator policy, MCP preflight, explicit queue, budget and worker authoriz
     assert.equal(nextExecution(store,config),undefined);
     assert.match(store.get(second.id)?.queueError??'',/budget/);
     store.change(first.id,row=>({...row,execution:'cancelled'}));
+    const stale=prepare('old-request');
+    await client.requestExecution(stale.id,stale.digest);
+    store.change(stale.id,s=>({...s,queuedAt:new Date(Date.now()-121000).toISOString(),
+      result:{...s.result!,expiresAt:new Date(Date.now()-1000).toISOString()}}));
+    assert.equal(nextExecution(store,config),undefined);
+    assert.match(store.get(stale.id)?.queueError??'',/fresh/);
     const review=prepare('third','review','8');
     await client.requestExecution(review.id,review.digest);
     assert.equal(nextExecution(store,config)?.result?.verdict,'review');

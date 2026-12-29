@@ -94,7 +94,7 @@ export function installAuth(app:Express,store:ScanStore,operator:string|undefine
     if(write&&!user.recent){res.status(403).json({error:'Reload and confirm your authenticator code before changing this workspace.'});return;}
     const allowed=path.startsWith('/operator/team')?['owner']:
       path.endsWith('/preflight')?['owner','admin','operator','developer']:
-      path.endsWith('/policy')?['owner','admin']:
+      (path.endsWith('/policy')||path.endsWith('/resume'))?['owner','admin']:
       path.endsWith('/assign')?['owner','admin','operator','approver']:['owner','admin','developer'];
     if(write&&!allowed.includes(user.role)){res.status(403).json({error:'Your workspace role does not permit this action.'});return;}
     next();

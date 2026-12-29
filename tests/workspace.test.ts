@@ -88,6 +88,10 @@ test('older reviews remain visible, history pages are disjoint and reconciliatio
   for(const s of batch)f.store.reschedule(s,'economics');
   assert.ok(!f.store.batch('economics').some(row=>batch.some(b=>b.id===row.id)));
   assert.equal(policyFor(f.store,f.config,'agent').used,'1');
+  for(let n=1;n<12;n++)f.store.reschedule(batch[0],'economics');
+  assert.equal((await (await f.admin('deferred')).json())[0].scan,batch[0].id);
+  assert.equal((await f.admin('deferred/'+batch[0].id+'/resume',{reason:'Provider recovered'})).status,200);
+  assert.equal((await (await f.admin('deferred')).json()).length,0);
 });
 
 test('a recent second factor is required for privileged changes',async t=>{

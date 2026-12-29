@@ -143,7 +143,7 @@ export function buildApp(config: Settings, store: ScanStore,verify=verifySession
         res.status(409).json({error:'This idempotency key is bound to another transaction'});
         return;
       }
-      void broker.run(existing.id);
+      if(!store.db.prepare("SELECT 1 FROM retries WHERE scan=? AND kind='economics'").get(existing.id))void broker.run(existing.id);
       res.status(existing.result ? 200 : 202).json(view(config, existing));
       return;
     }

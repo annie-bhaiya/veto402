@@ -24,8 +24,10 @@ jobs:
       - run: npm run build
       - run: npm run build:sdk
       - run: npm run test:release
-      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install --with-deps chromium firefox webkit
       - run: npm run test:browser
+      - run: BROWSER_ENGINE=firefox npm run test:browser
+      - run: BROWSER_ENGINE=webkit npm run test:browser
       - run: npm sbom --sbom-format=cyclonedx > dist/release/sbom.json
       - name: Reject sensitive files and bundled key material
         run: |

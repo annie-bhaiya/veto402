@@ -6,6 +6,18 @@ import {audit} from './operations.js';
 
 export function activity(app:Express,store:ScanStore,config:Settings,auth:RequestHandler){
   const db=store.db;
+  app.get('/operator/deferred',auth,(_req,res)=>{
+    res.json(db.prepare("SELECT scan,attempts FROM retries WHERE kind='economics' AND attempts>=12 ORDER BY due LIMIT 100").all());
+  });
+  app.post('/operator/deferred/:id/resume',auth,(req,res)=>{
+    const scan=String(req.params.id);
+    const reason=typeof req.body?.reason==='string'?req.body.reason.trim():'';
+    if(reason.length<3||reason.length>180){res.status(400).json({error:'Give a reason for resuming reconciliation.'});return;}
+    const result=db.prepare("DELETE FROM retries WHERE scan=? AND kind='economics' AND attempts>=12").run(scan);
+    if(!result.changes){res.status(409).json({error:'This scan is not deferred.'});return;}
+    audit(store,res,'resume reconciliation',scan,{reason});
+    res.json({resumed:true});
+  });
   app.get('/operator/reviews',auth,(_req,res)=>{
     const count=db.prepare("SELECT count(*) AS count FROM scans WHERE json_extract(body,'$.execution')='awaiting review'").get()!.count;
     const now=Date.now();

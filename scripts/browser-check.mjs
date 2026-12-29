@@ -1,4 +1,4 @@
-import {chromium} from 'playwright';
+import {chromium,firefox,webkit} from 'playwright';
 import {once} from 'node:events';
 import assert from 'node:assert/strict';
 import {randomBytes} from 'node:crypto';
@@ -23,7 +23,8 @@ await once(server,'listening');
 const url='http://127.0.0.1:'+server.address().port;
 let browser;
 try{
-  browser=await chromium.launch({channel:process.env.BROWSER_CHANNEL||undefined});
+  const engine=process.env.BROWSER_ENGINE||'chromium';
+  browser=await ({chromium,firefox,webkit})[engine].launch({channel:engine==='chromium'?process.env.BROWSER_CHANNEL:undefined});
   for(const width of [390,1280]){
     const p=await browser.newPage({viewport:{width,height:880},reducedMotion:width===390?'reduce':'no-preference'});
     const errors=[];
@@ -54,6 +55,7 @@ try{
     }
     await p.waitForSelector('.stats');
     await go('/dashboard/team');
+    if(process.env.VETO_SCREENSHOTS)await p.screenshot({path:process.env.VETO_SCREENSHOTS+'/team'+width+'.png'});
     await p.click('.team form button.primary');
     await p.waitForSelector('.team .notice code');
     await go('/dashboard/agents');

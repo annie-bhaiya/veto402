@@ -92,7 +92,7 @@ export class ScanStore {
   batch(kind:'economics'|'review',now=Date.now()){
     const condition=kind==='economics'?"json_type(body,'$.economicsAudit.fees') IS NULL":"json_extract(body,'$.execution')='awaiting review'";
     return this.db.prepare("SELECT body FROM scans LEFT JOIN retries ON retries.scan=scans.id AND retries.kind=? WHERE "+condition+
-      " AND coalesce(retries.due,0)<=? ORDER BY coalesce(retries.due,0),scans.rowid LIMIT 12").all(kind,now).map(row=>parse(row.body));
+      " AND (retries.kind IS NULL OR retries.kind='review' OR retries.attempts<12) AND coalesce(retries.due,0)<=? ORDER BY coalesce(retries.due,0),scans.rowid LIMIT 12").all(kind,now).map(row=>parse(row.body));
   }
   reschedule(scan:Scan,kind:'economics'|'review'){
     const current=this.get(scan.id)!;
