@@ -2,7 +2,7 @@
   --bg:#fffaf4;--surface:#fff;--ink:#1d1b23;--muted:#565461;--line:#dedce1;--inset:#f5f4f5;
   --accent:#ff6828;--accent-ink:#8d330b;--night:#201d2a;--night-ink:#fffcf7;
   --display:"Space Grotesk","Instrument Sans",sans-serif;
-  --orange:#ff631f;--lilac:#d4c2ff;
+  --ease-out:cubic-bezier(.2,.8,.2,1);--orange:#ff631f;--lilac:#d4c2ff;
 }
 ::selection{background:#ffbc92;color:var(--ink)}
 :focus-visible{outline:3px solid #8451ca;outline-offset:4px}
@@ -52,12 +52,21 @@ button,a{touch-action:manipulation}
 .split h2,.docs h1{font-size:clamp(2.6rem,4.6vw,4.4rem);line-height:1.05;letter-spacing:-.04em}
 .split p{margin:1.4rem 0}
 .split a{gap:10px;font-weight:700}
-.decision{padding:clamp(22px,3vw,45px);border-radius:24px;background:#ecdfcd}
-.decision h3{font-size:2rem}
+.decision{padding:clamp(16px,3vw,40px);border-radius:16px;background:#f1ebfb}
+.decision small{font-weight:600;font-size:.94rem}
+.decision h3{display:flex;align-items:center;gap:12px;font-size:clamp(1.6rem,3vw,2rem)}
+.decision h3 svg{width:1em;height:1em}
 .decision p{font-size:1.04rem;min-height:5em;margin:.6em 0 0}
-.choices{display:flex;flex-wrap:wrap;gap:6px;margin:16px 0 32px}
-.choices button{background:var(--bg);border:0;border-radius:30px;padding:12px;font-weight:600}
-.choices button[aria-pressed=true]{background:#211e28;color:#fff}
+.choices{display:grid;grid-template-columns:repeat(3,1fr);margin:16px 0 28px;position:relative;isolation:isolate;background:white;border-radius:12px;padding:4px}
+.choices::before{content:"";position:absolute;z-index:-1;inset:4px auto 4px 4px;background:var(--night);border-radius:9px;width:calc((100% - 8px)/3)}
+.choices[data-choice="1"]::before{transform:translateX(100%)}
+.choices[data-choice="2"]::before{transform:translateX(200%)}
+.choices button{background:none;color:var(--ink);border:0;border-radius:9px;padding:12px 3px;font-size:clamp(.8rem,1.18vw,1rem);font-weight:600}
+.choices button[aria-pressed=true]{color:white}
+.choices button[aria-pressed=false]:hover{background:#f1ebfb}
+.choices[data-choice="0"]+div svg{color:#246639}
+.choices[data-choice="1"]+div svg{color:#984105}
+.choices[data-choice="2"]+div svg{color:var(--error)}
 #developers{background:var(--lilac)}
 .split>*{min-width:0}
 .sample-code{background:#211e28;color:#ffeade;border-radius:16px;padding:22px;min-width:0}
@@ -233,3 +242,39 @@ input,textarea{border-color:#aaa5ad;caret-color:var(--ink)}
 .network-picker p{margin:0}
 .network-picker+.notice{margin-bottom:1rem}
 .wallet-modes button:disabled{opacity:.5}
+
+.docs aside a[aria-current]{color:var(--accent-ink);font-weight:700}
+.docs aside a[aria-current] svg{color:var(--accent-ink)}
+.quiet:hover:not(:disabled){background:#f0ebf7}
+:is(input,textarea,select){transition:border-color .14s,background-color .14s}
+:is(input,textarea,select):focus-visible{border-color:#7444bb;outline:2px solid #8451ca;outline-offset:2px}
+:is(.primary,.solid,.quiet,.outline):active:not(:disabled){box-shadow:inset 0 0 0 100px #25152f16}
+.mobile-menu{min-width:44px;min-height:44px;justify-content:center}
+@media(max-width:900px){
+  .public-links.expanded{gap:0;padding-block:8px 18px;max-height:calc(100dvh - 90px);overflow:auto}
+  .public-links a{min-height:48px;width:100%;border-top:1px solid var(--line)}
+  .rail.is-open{inset:0 auto 0 0}
+  .console:has(.rail.is-open)::before{content:"";position:fixed;inset:0;background:#201d2a66;z-index:11}
+  body:has(.rail.is-open){overflow:hidden}
+}
+@media(max-width:380px){
+  .cta{display:grid;grid-template-columns:1fr}
+  .cta a{width:100%}
+  .public-header .wrap{width:94%}
+}
+@media(prefers-reduced-motion:no-preference){
+  html:has(.public){scroll-behavior:smooth}
+  :is(.solid,.primary,.quiet,.tasks a,.stats a,.docs aside a,.public-links a,.split a) svg:last-child{transition:transform .2s var(--ease-out)}
+  :is(.solid,.primary,.quiet,.tasks a,.stats a,.docs aside a,.public-links a,.split a):hover:not(:disabled) svg:last-child{transform:translateX(3px)}
+  .public-header .solid:hover svg,.public-links a:hover svg{transform:translate(2px,-2px)}
+  .public-links.expanded,.outcome,.notice,.simulation,.sample-code button svg,details[open]>:not(summary){animation:enter .24s var(--ease-out)}
+  .rail.is-open{animation:drawer .24s var(--ease-out)}
+  .choices::before{transition:transform .24s var(--ease-out)}
+  .art img,.star{transition:transform .55s var(--ease-out)}
+  @media(hover:hover){
+    .art:hover img{transform:rotate(1deg) translateY(-1%)}
+    .art:hover .star{transform:rotate(16deg)}
+  }
+}
+@keyframes enter{from{opacity:0;transform:translateY(7px)}}
+@keyframes drawer{from{transform:translateX(-100%)}}

@@ -1,4 +1,4 @@
-import {useEffect,useState,type FormEvent,type ReactNode} from 'react';
+import {useEffect,useRef,useState,type FormEvent,type ReactNode} from 'react';
 import {createClient,type SupabaseClient,type Session} from '@supabase/supabase-js';
 import {Activity,ArrowRight,ArrowUpRight,BookOpen,Bot,CheckCircle2,ChevronRight,KeyRound,Landmark,LayoutDashboard,LogOut,Menu,RefreshCw,ScanLine,SlidersHorizontal,WalletCards,X} from 'lucide-react';
 import {Brand,Art} from './public';
@@ -28,6 +28,29 @@ export function Dashboard({page,wallet,children}:{page:Page;wallet:Wallet;childr
   const [mode,setMode]=useState<'signin'|'signup'>('signin');
   const [busy,setBusy]=useState(false);
   const [open,toggle]=useState(false);
+  const rail=useRef<HTMLElement>(null);
+  const trigger=useRef<HTMLButtonElement>(null);
+  useEffect(()=>{
+    if(!open)return;
+    rail.current?.querySelector('button')?.focus();
+    const desktop=matchMedia('(min-width:901px)');
+    const close=()=>toggle(false);
+    function outside(event:PointerEvent){
+      if(!rail.current?.contains(event.target as Node))close();
+    }
+    function escape(event:KeyboardEvent){
+      if(event.key==='Escape')close();
+    }
+    desktop.addEventListener('change',close);
+    document.addEventListener('pointerdown',outside);
+    document.addEventListener('keydown',escape);
+    return ()=>{
+      desktop.removeEventListener('change',close);
+      document.removeEventListener('pointerdown',outside);
+      document.removeEventListener('keydown',escape);
+      trigger.current?.focus();
+    };
+  },[open]);
   const [retry,reload]=useState(0);
   const [message,setMessage]=useState('');
   const token=session?.access_token;
@@ -126,7 +149,7 @@ export function Dashboard({page,wallet,children}:{page:Page;wallet:Wallet;childr
     </div></div>
   </div>;
   return <div className="console">
-    <aside className={'rail '+(open?'is-open':'')}><div><Brand/><button className="mobile-menu" aria-label="Close navigation" onClick={()=>toggle(false)}><X/></button></div>
+    <aside ref={rail} className={'rail '+(open?'is-open':'')}><div><Brand/><button className="mobile-menu" aria-label="Close navigation" onClick={()=>toggle(false)}><X/></button></div>
       <nav>{(Object.keys(pages) as Page[]).map(key=>{
         const [label,Icon]=pages[key];
         return <a key={key} href={key==='overview'?'/dashboard':'/dashboard/'+key} aria-current={key===page?'page':undefined}><Icon size={19}/>{label}</a>;
@@ -134,8 +157,8 @@ export function Dashboard({page,wallet,children}:{page:Page;wallet:Wallet;childr
       <a href={help[page]}><BookOpen size={18}/>Page guide<ArrowUpRight size={15}/></a>
       <small>{session.user.email}</small><button onClick={logout}><LogOut size={18}/>Sign out</button>
     </aside>
-    <div className="workspace">
-      <header><button className="mobile-menu" aria-label="Open navigation" onClick={()=>toggle(true)}><Menu/></button>
+    <div className="workspace" inert={open}>
+      <header><button ref={trigger} className="mobile-menu" aria-label="Open navigation" onClick={()=>toggle(true)}><Menu/></button>
         <span className="network">{wallet.network.name}{!wallet.network.testnet&&" · Mainnet"}</span>
         <button className="quiet" onClick={wallet.open}><WalletCards size={18}/>{wallet.label}</button>{wallet.modal}</header>
       <main>{children({token,logout})}{page==='overview'&&<Overview token={token}/> }</main>
