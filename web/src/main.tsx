@@ -424,6 +424,7 @@ function OperatorPage({view,selector,wallet,token,logout,feeNetwork}: {feeNetwor
     if(!wallet.network.testnet&&!window.confirm((approve?'Approve payment '+id+' and release real ETH':'Reject payment '+id)+' on '+chainName+' mainnet? You will pay gas.'))return;
     setWalletError('');setSigning(true);
     try {
+      await responseJson(await fetch('/api/operator/review-intent',{method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json'},body:JSON.stringify({reviewId:id,approve}),signal:AbortSignal.timeout(10000)}));
       const abi = parseAbi(['function approveTimeLockExecution(uint256) returns (uint256)','function cancelTimeLockExecution(uint256) returns (uint256)']);
       const data = encodeFunctionData({abi,functionName:approve?'approveTimeLockExecution':'cancelTimeLockExecution',args:[BigInt(id)]});
       const hash=await submit(ethereum,walletAddress,policy.address,{data},hex);

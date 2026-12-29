@@ -2,7 +2,7 @@ import type {Express,RequestHandler} from 'express';
 import type {ScanStore,Scan} from './store.js';
 import type {Settings} from './config.js';
 import {view} from './broker.js';
-import {audit} from './operations.js';
+import {audit,paused} from './operations.js';
 
 export function activity(app:Express,store:ScanStore,config:Settings,auth:RequestHandler){
   const db=store.db;
@@ -17,6 +17,15 @@ export function activity(app:Express,store:ScanStore,config:Settings,auth:Reques
     if(!result.changes){res.status(409).json({error:'This scan is not deferred.'});return;}
     audit(store,res,'resume reconciliation',scan,{reason});
     res.json({resumed:true});
+  });
+  app.post('/operator/review-intent',auth,(req,res)=>{
+    if(paused('signing')||paused('broadcast')){res.status(503).json({error:'Signing paused.'});return;}
+    const {reviewId,approve}=req.body??{};
+    if(typeof approve!=='boolean'||typeof reviewId!=='string'||!/^\d{1,78}$/.test(reviewId)){
+      res.status(400).json({error:'Select a review and decision.'});return;
+    }
+    audit(store,res,'wallet review intent',reviewId,{approve});
+    res.json({ok:true});
   });
   app.get('/operator/reviews',auth,(_req,res)=>{
     const count=db.prepare("SELECT count(*) AS count FROM scans WHERE json_extract(body,'$.execution')='awaiting review'").get()!.count;

@@ -70,6 +70,8 @@ export function installOperations(app:Express,store:ScanStore){
     next();
   });
   return ()=>({...stats,workspace,buildId,version:1,sandbox,paused:{fees:paused('fees'),signing:paused('signing'),broadcast:paused('broadcast')},
+    overdueReviews:store.db.prepare("SELECT count(*) AS n FROM assignments a JOIN scans s ON a.scan=s.id WHERE a.due<? AND json_extract(s.body,'$.execution')='awaiting review'").get(Date.now())!.n,
+    recentPolicyChanges:store.db.prepare("SELECT count(*) AS n FROM events WHERE action IN ('policy','propose policy') AND at>=?").get(new Date(Date.now()-300000).toISOString())!.n,
     overdue:store.db.prepare("SELECT count(*) AS n FROM retries WHERE kind='economics' AND attempts>=12").get()!.n,
     worker:store.db.prepare('SELECT heartbeat FROM worker_state').get()?.heartbeat??null,
     queue:store.db.prepare("SELECT json_extract(body,'$.execution') AS state,count(*) AS total,min(CASE WHEN json_extract(body,'$.queueError') IS NULL THEN json_extract(body,'$.queuedAt') END) AS oldest FROM scans GROUP BY state").all()});
