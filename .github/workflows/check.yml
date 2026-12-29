@@ -1,0 +1,50 @@
+name: Verify release
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      VETO_BUILD_ID: ${{ github.sha }}
+      VETO_SANDBOX: "false"
+      BROKER_SECRET_DIR: ./data/ci-empty
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - run: npm run build:sdk
+      - run: npm run test:release
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:browser
+      - run: npm sbom --sbom-format=cyclonedx > dist/release/sbom.json
+      - name: Reject sensitive files and bundled key material
+        run: |
+          if git ls-files | grep -E '(^|/)(\.env$|secrets/|data/|.*\.(pem|key|sqlite)$)'; then exit 1; fi
+          if grep -rEl 'BEGIN (RSA |EC |OPENSSH )?PRIVATE KEY|veto_(test|live)_[a-zA-Z0-9_-]{43}' web/dist sdk/dist; then exit 1; fi
+      - name: Exercise isolated containers and restart
+        env:
+          VETO_SANDBOX: "true"
+        run: |
+          mkdir -p data/ci-empty
+          docker compose --env-file .env.example up --build -d --wait --wait-timeout 150
+          node scripts/smoke.mjs
+          docker compose --env-file .env.example restart api
+          docker compose --env-file .env.example up -d --wait --wait-timeout 90
+          node scripts/smoke.mjs
+      - if: always()
+        run: docker compose --env-file .env.example down
+      - uses: actions/upload-artifact@v4
+        with:
+          name: verified-sdk-${{ github.sha }}
+          path: dist/release/
+          retention-days: 14
