@@ -1,24 +1,28 @@
+import {Team,Authenticator} from './team';
 import {useEffect,useRef,useState,type FormEvent,type ReactNode} from 'react';
 import {createClient,type SupabaseClient,type Session} from '@supabase/supabase-js';
-import {Activity,ArrowRight,ArrowUpRight,BookOpen,Bot,CheckCircle2,ChevronRight,KeyRound,Landmark,LayoutDashboard,LogOut,Menu,RefreshCw,ScanLine,SlidersHorizontal,WalletCards,X} from 'lucide-react';
+import {Users,Activity,ArrowRight,ArrowUpRight,BookOpen,Bot,CheckCircle2,ChevronRight,KeyRound,Landmark,LayoutDashboard,LogOut,Menu,RefreshCw,ScanLine,SlidersHorizontal,WalletCards,X} from 'lucide-react';
 import {Brand,Art} from './public';
 import type {Wallet} from './wallet';
 import {formatEther} from 'viem';
 
 const pages={
+  team:['Team',Users],
   overview:['Overview',LayoutDashboard],agents:['Agents',Bot],policies:['Policies',SlidersHorizontal],
   activity:['Activity',Activity],treasury:['Treasury',Landmark],scan:['Check payment',ScanLine],
   developers:['Developers',KeyRound],wallet:['Wallet',WalletCards]
 } as const;
 export type Page=keyof typeof pages;
 const help:Record<Page,string>={
-  overview:'/docs#quickstart',agents:'/docs#quickstart',policies:'/docs#policies',activity:'/docs#submit',
+  team:'/docs#access',overview:'/docs#quickstart',agents:'/docs#quickstart',policies:'/docs#policies',activity:'/docs#submit',
   developers:'/docs#credentials',treasury:'/docs#submit',wallet:'/docs#wallet',scan:'/docs#preflight'
 };
 type Access={token:string;logout:()=>void};
 export function Dashboard({page,wallet,children}:{page:Page;wallet:Wallet;children:(access:Access)=>ReactNode}){
   const [client,setClient]=useState<SupabaseClient>();
   const [session,setSession]=useState<Session|null>();
+  const [mfa,setMfa]=useState(false);
+  const [reset,setReset]=useState(false);
   const [checkFailed,setCheckFailed]=useState(false);
   const [local,setLocal]=useState(false);
   const [checked,setChecked]=useState('');
@@ -65,7 +69,8 @@ export function Dashboard({page,wallet,children}:{page:Page;wallet:Wallet;childr
       setClient(auth);
       const {data}=auth.auth.onAuthStateChange((event,current)=>{
         if(!active)return;
-        if(!current){setChecked('');setLinked('');setCheckFailed(false);setStatus('');}else if(event==='SIGNED_IN')setStatus('');
+        if(event==='PASSWORD_RECOVERY')setReset(true);
+        if(!current){setMfa(false);setReset(false);setChecked('');setLinked('');setCheckFailed(false);setStatus('');}else if(event==='SIGNED_IN')setStatus('');
         setSession(current);
       });
       stop=()=>data.subscription.unsubscribe();
@@ -76,6 +81,7 @@ export function Dashboard({page,wallet,children}:{page:Page;wallet:Wallet;childr
     const response=await fetch('/api/auth/link',{method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json'},
       body:JSON.stringify({code}),signal:AbortSignal.timeout(15000)});
     const data=await response.json();
+    if(data.mfa){setMfa(true);return false;}
     if(!response.ok)throw Error(data.error??'Unable to check access.');
     return data.linked;
   }
@@ -115,6 +121,24 @@ export function Dashboard({page,wallet,children}:{page:Page;wallet:Wallet;childr
     }catch(e){setError((e as Error).message);}
     finally{setBusy(false);}
   }
+  async function emailAction(action:'resend'|'reset'){
+    const input=document.querySelector<HTMLInputElement>('input[name=email]');
+    if(!input?.reportValidity()||!client)return;
+    setBusy(true);setError('');setMessage('');
+    try{
+      const email=input.value.trim(),redirectTo=location.origin+'/dashboard';
+      const result=action==='reset'?await client.auth.resetPasswordForEmail(email,{redirectTo}):await client.auth.resend({type:'signup',email,options:{emailRedirectTo:redirectTo}});
+      if(result.error)throw result.error;
+      setMessage('Check your inbox for the email link.');
+    }catch(e){setError((e as Error).message);}finally{setBusy(false);}
+  }
+  if(reset&&client&&token)return <main><form className="panel scan-form" onSubmit={async e=>{
+    e.preventDefault();
+    const result=await client.auth.updateUser({password:String(new FormData(e.currentTarget).get('password'))});
+    if(result.error)setError(result.error.message);else {setReset(false);await logout();}
+  }}><h1>Reset password</h1><label>New password<input type="password" name="password" minLength={8} required autoComplete="new-password"/></label>
+    <p role="alert">{error}</p><button className="primary">Save and sign in again</button></form></main>;
+  if(mfa&&client&&token)return <Authenticator client={client} done={()=>{setMfa(false);reload(n=>n+1)}} logout={logout}/>;
   if(status||(token&&checked!==token))return <div className="session-loader" role="status" aria-live="polite">
     <img src="/veto.svg" width="48" height="44" alt="veto402"/><span>{status||'Opening your dashboard…'}</span>
   </div>;
@@ -128,23 +152,25 @@ export function Dashboard({page,wallet,children}:{page:Page;wallet:Wallet;childr
     <div className="auth-body"><Brand/><div>
       <h1>{token?'Link your account':mode==='signup'?'Create account':'Sign in'}</h1>
         <p>{token?'Signed in as '+session?.user.email+'. Link this verified email to the treasury once. You can then manage agents, keys and spending limits.':
-          mode==='signup'?'Use your work email. After you confirm it, you’ll need your team’s operator code to open the dashboard.':'Access your veto402 dashboard with your email and password.'}</p>
+          mode==='signup'?'Use your work email. After you confirm it, you’ll need a workspace invitation to open the dashboard.':'Access your veto402 dashboard with your email and password.'}</p>
         {token&&<div className="code-help" id="code-help">
-          <strong>Where do I get the operator code?</strong>
-          {local?<p>In the veto402 project folder, open <code>data/local-operator.txt</code>. Copy the single line inside and paste it below. Keep this code private. Anyone with it can link an operator account.</p>:
-            <p>Ask the person who runs this veto402 workspace for its operator code. If you manage the server, use the value of <code>OPERATOR_TOKEN</code> or the contents of the file named by <code>OPERATOR_TOKEN_FILE</code>.</p>}
+          <strong>Where do I get an invitation?</strong>
+          {local?<p>In the veto402 project folder, open <code>data/local-operator.txt</code>. Copy the single line inside and paste it below. Keep this code private. The first linked account owns this workspace. Other members need an invitation.</p>:
+            <p>Ask the workspace owner for a one-time invitation. If you manage the server, use the value of <code>OPERATOR_TOKEN</code> or the contents of the file named by <code>OPERATOR_TOKEN_FILE</code>.</p>}
           <a href="/docs#access" target="_blank" rel="noreferrer">Access help and troubleshooting</a>
         </div>}
         {message&&<p role="status" className="notice">{message}</p>}
         {error&&<p role="alert" className="notice error">{error}</p>}
         {!client?<button className="quiet" onClick={()=>location.reload()}>Reload</button>:<form className="scan-form" onSubmit={submit}>
-          {token?<label>Operator code<input name="code" aria-describedby="code-help" autoComplete="off" placeholder="Paste the operator code" type="password" required/></label>:<>
+          {token?<label>Invitation or owner code<input name="code" aria-describedby="code-help" autoComplete="off" placeholder="Paste your code" type="password" required/></label>:<>
           <label>Email address<input name="email" type="email" autoComplete="email" placeholder="you@company.com" required/></label>
           <label>Password<input name="password" type="password" minLength={mode==='signup'?8:1} placeholder={mode==='signup'?'At least 8 characters':'Your password'} required autoComplete={mode==='signup'?'new-password':'current-password'}/></label></>}
           <button className="solid" disabled={busy}>{busy?'Please wait…':token?'Link account':mode==='signup'?'Create account':'Sign in'}<ArrowRight size={18}/></button>
         </form>}
         <div className="auth-links">{token?<><button onClick={logout}>Sign out</button></>:
           <button onClick={()=>{setMessage('');setError('');setMode(mode==='signup'?'signin':'signup');}}>{mode==='signup'?'Already registered? Sign in':'New to veto402? Create account'}</button>}
+          {!token&&client&&<><button disabled={busy} onClick={()=>emailAction('reset')}>Forgot password?</button>
+          <button disabled={busy} onClick={()=>emailAction('resend')}>Resend confirmation</button></>}
           {!token&&<a href="/docs#access">How dashboard access works</a>}<a href="/demo">Try the walkthrough without an account</a></div>
     </div></div>
   </div>;
@@ -161,7 +187,7 @@ export function Dashboard({page,wallet,children}:{page:Page;wallet:Wallet;childr
       <header><button ref={trigger} className="mobile-menu" aria-label="Open navigation" onClick={()=>toggle(true)}><Menu/></button>
         <span className="network">{wallet.network.name}{!wallet.network.testnet&&" · Mainnet"}</span>
         <button className="quiet" onClick={wallet.open}><WalletCards size={18}/>{wallet.label}</button>{wallet.modal}</header>
-      <main>{children({token,logout})}{page==='overview'&&<Overview token={token}/> }</main>
+      <main>{page==='team'?<Team token={token}/>:children({token,logout})}{page==='overview'&&<Overview token={token}/> }</main>
     </div>
   </div>;
 }
@@ -169,24 +195,24 @@ export function Dashboard({page,wallet,children}:{page:Page;wallet:Wallet;childr
 type Row={id:string;agentId?:string;createdAt:string;verdict:string|null;execution:string;payload:{value:string}};
 type Registry={agents:{id:string;name:string;active:boolean;policy:{revision:number;treasuryCap:string|null}}[];keys:{agentId:string;lastUsedAt:string|null;revokedAt:string|null}[]};
 function Overview({token}:{token:string}){
-  const [state,setState]=useState<{registry:Registry;rows:Row[]}>();
+  const [state,setState]=useState<{registry:Registry;rows:Row[];count:number}>();
   const [error,setError]=useState('');
   const [tick,refresh]=useState(0);
   const [busy,setBusy]=useState(true);
   useEffect(()=>{
     const controller=new AbortController();
     setBusy(true);setError('');
-    Promise.all(['agents','activity'].map(async name=>{
+    Promise.all(['agents','activity','reviews'].map(async name=>{
       const r=await fetch('/api/operator/'+name,{headers:{authorization:'Bearer '+token},signal:AbortSignal.any([controller.signal,AbortSignal.timeout(12000)])});
       if(!r.ok)throw Error('Could not load this workspace. Refresh or sign in again.');
       return r.json();
-    })).then(([registry,rows])=>setState({registry,rows})).catch(e=>{if(!controller.signal.aborted)setError(e.message);})
+    })).then(([registry,rows,reviews])=>setState({registry,rows,count:reviews.count})).catch(e=>{if(!controller.signal.aborted)setError(e.message);})
     .finally(()=>{if(!controller.signal.aborted)setBusy(false);});
     return ()=>controller.abort();
   },[token,tick]);
   const rows=state?.rows??[], agents=state?.registry.agents??[];
   const active=agents.filter(a=>a.active).length;
-  const reviews=rows.filter(r=>r.execution==='awaiting review').length;
+  const reviews=state?.count??0;
   return <><header className="page-title"><div><h1>Overview</h1><p>Manage agent access and track {rows.length===100?'the latest 100':'recent'} paid checks. You only need a wallet to move funds or review a request.</p></div>
     <button className="quiet" disabled={busy} onClick={()=>refresh(t=>t+1)}><RefreshCw size={16}/>{busy?'Loading…':'Refresh'}</button></header>
     {error&&<p className="notice error">{error}</p>}

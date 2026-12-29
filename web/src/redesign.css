@@ -278,3 +278,12 @@ input,textarea{border-color:#aaa5ad;caret-color:var(--ink)}
 }
 @keyframes enter{from{opacity:0;transform:translateY(7px)}}
 @keyframes drawer{from{transform:translateX(-100%)}}
+
+.team{display:grid;gap:1rem;overflow-wrap:anywhere}
+.team form,.history-filters,.key-options{display:flex;gap:1rem;align-items:end;flex-wrap:wrap;margin-block:1rem}
+.team :is(input,select),.history-filters :is(input,select),.key-options select{display:block;border:1px solid #aaa5ad;background:white;border-radius:.55rem;padding:.7rem;font:inherit;max-width:100%;min-height:44px}
+.team .member,.team details{padding-block:1rem;border-bottom:1px solid var(--line)}
+.team summary{cursor:pointer}
+.history-filters label{min-width:0}
+.key-options input[type=checkbox]{width:1rem;min-height:1rem}
+@media(max-width:600px){.history-filters label,.history-filters input,.history-filters select{width:100%}}
