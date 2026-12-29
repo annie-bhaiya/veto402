@@ -10,7 +10,12 @@ const client=createClient(url,publishableKey,{auth:{autoRefreshToken:false,persi
 export async function verifySession(token:string){
   if(!/^[\w-]+\.[\w-]+\.[\w-]+$/.test(token))return null;
   const {data:{user},error}=await client.auth.getUser(token);
-  if(error&&error.status&&error.status>=500)throw error;
+  // Supabase uses status 0 for network failures. Only a rejected session
+  // should prompt a user to sign in again.
+  if(error){
+    if(error.status===401||error.status===403||error.code==='bad_jwt'||error.code==='session_not_found')return null;
+    throw error;
+  }
   return user?.email_confirmed_at&&!user.is_anonymous?user.id:null;
 }
 export function installAuth(app:Express,store:ScanStore,operator:string|undefined,verify=verifySession){
@@ -27,8 +32,13 @@ export function installAuth(app:Express,store:ScanStore,operator:string|undefine
   app.get('/auth/config',(_req,res)=>res.json({url,publishableKey,localPreview:process.env.VETO_LOCAL_PREVIEW==='1'}));
   app.post('/auth/link',async(req,res)=>{
     if(!operator){res.status(503).json({error:'Operator access has not been configured.'});return;}
-    const user=await identify(req.get('authorization')??'');
-    if(!user){res.status(401).json({error:'Please verify your email and sign in again.'});return;}
+    let user;
+    try { user=await identify(req.get('authorization')??''); }
+    catch {
+      res.status(503).json({error:'The server could not check your session. Retry the access check in a moment.'});
+      return;
+    }
+    if(!user){res.status(401).json({error:'Sign in again with a confirmed email address.'});return;}
     if(!user.linked && req.body?.code!==undefined){
       if(typeof req.body.code!=='string'||!matches(req.body.code,operator)){
         res.status(403).json({error:'Check that you copied the entire operator code for this workspace. Ask the administrator if it changed.'});return;
