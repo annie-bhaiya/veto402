@@ -153,3 +153,21 @@ test('fee reservations consume key budgets before a second purchase',async t=>{
   assert.equal(result.status,409);
   assert.match((await result.json()).error,/budget/);
 });
+
+test('a limit increase needs a distinct administrator and the exact proposal',async t=>{
+  const f=await fixture();t.after(f.close);
+  process.env.VETO_DUAL_APPROVAL='true';
+  t.after(()=>{delete process.env.VETO_DUAL_APPROVAL;});
+  const agent=await (await f.admin('agents',{name:'Policy'})).json();
+  const invite=await (await f.admin('team/invite',{role:'admin'})).json();
+  await f.request('second','/auth/link',{code:invite.code});
+  const path='/operator/agents/'+agent.id+'/policy';
+  const draft={daily:'20000',maximum:'10000',reviewAbove:'10',revision:0,automation:false};
+  const proposal=await f.request('owner',path,draft,'PUT');
+  assert.equal(proposal.status,202);
+  const approve=(actor:string,daily=draft.daily)=>fetch(proposal.url,{method:'PUT',headers:{authorization:'Bearer '+actor,'content-type':'application/json','x-approve-policy':'true'},body:JSON.stringify({...draft,daily})});
+  assert.equal((await approve('owner')).status,409);
+  assert.equal((await approve('second','30000')).status,409);
+  assert.equal((await approve('second')).status,200);
+  assert.equal(policyFor(f.store,f.config,agent.id).daily,'20000');
+});

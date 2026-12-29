@@ -38,6 +38,7 @@ export function team(app:Express,store:ScanStore,auth:RequestHandler){
     if(!before||before==='owner'||id===res.locals.user.id){res.status(409).json({error:'Select another active member. Transfer ownership before removing an owner.'});return;}
     db.exec('BEGIN IMMEDIATE');
     try{
+      db.prepare('DELETE FROM policy_proposals WHERE author=?').run(id);
       if(after==='owner'){
         db.prepare("UPDATE members SET role='admin' WHERE id=?").run(res.locals.user.id);
         db.exec('DELETE FROM invitations');

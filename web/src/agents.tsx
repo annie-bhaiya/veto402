@@ -3,7 +3,7 @@ import {useEffect,useRef,useState,type FormEvent} from 'react';
 
 type Agent={policy:Policy;id:string;name:string;active:boolean;createdAt:string};
 type Key={scopes:string;feeBudget:string|null;expiresAt:string|null;id:string;agentId:string;name:string;prefix:string;createdAt:string;lastUsedAt:string|null;revokedAt:string|null};
-type Registry={agents:Agent[];keys:Key[]};
+type Registry={agents:Agent[];keys:Key[];proposals?:{agentId:string;author:string;expires:number;draft:object}[]};
 const date=(value:string)=>new Date(value).toLocaleString();
 const example=(chainId:number,network:string,live:boolean)=>`import { Veto402 } from '@veto402/sdk';
 
@@ -44,8 +44,8 @@ export function Agents({token,developers,policies,lock,chainId,feeNetwork,live}:
   const agent=data?.agents.find(item=>item.id===selected)??data?.agents[0];
   const keys=data?.keys.filter(key=>key.agentId===agent?.id)??[];
   const activeKeys=keys.filter(k=>!k.revokedAt&&(!k.expiresAt||Date.parse(k.expiresAt)>Date.now()));
-  async function request(path:string,method='GET',body?:object){
-    const response=await fetch('/api/operator/'+path,{method,headers:{authorization:'Bearer '+token,
+  async function request(path:string,method='GET',body?:object,approve=false){
+    const response=await fetch('/api/operator/'+path,{method,headers:{authorization:'Bearer '+token,...(approve?{'X-Approve-Policy':'true'}:{}),
       ...(body?{'content-type':'application/json'}:{})},body:JSON.stringify(body),signal:AbortSignal.timeout(12000)});
     if(response.status===401){lock();throw Error('Operator access expired.');}
     const value=await response.json();
@@ -113,9 +113,18 @@ export function Agents({token,developers,policies,lock,chainId,feeNetwork,live}:
           <select disabled={busy||!!secret} value={agent.id} onChange={e=>{select(e.target.value);setConfirm('');setName('');setError('');setNotice('');setFollow(false);history.replaceState(null,'','?agent='+e.target.value);}}>
             {data.agents.map(a=><option value={a.id} key={a.id}>{a.name}{a.active?'':' (paused)'}</option>)}</select></label>
           <small>Agent ID · <code>{agent.id}</code></small>
+          {policies&&data?.proposals?.filter(p=>p.agentId===agent.id).map(p=><div className="notice" key={p.agentId}>
+            <strong>Independent approval required</strong>
+            <p>Proposed by {p.author}. Expires {date(new Date(p.expires).toISOString())}. Amounts are in wei.</p>
+            <p><code>{JSON.stringify(p.draft)}</code></p>
+            <button disabled={busy} className="quiet" onClick={()=>{if(window.confirm('Approve this exact policy and invalidate older unsubmitted checks?'))void update(async()=>{
+              await request('agents/'+agent.id+'/policy','PUT',p.draft,true);setNotice('Policy approved.');
+            })}}>Approve these limits</button>
+          </div>)}
           {policies?<Policies key={agent.id+':'+agent.policy.revision} policy={agent.policy} busy={busy}
             save={draft=>update(async()=>{
-              await request('agents/'+agent.id+'/policy','PUT',draft);
+              const saved=await request('agents/'+agent.id+'/policy','PUT',draft);
+              if(saved.pending){setNotice('Proposal recorded. A different administrator must approve it within 24 hours.');return;}
               setFollow(true);setNotice('Policy saved for '+agent.name+'. Previously unsubmitted payments need a new check.');
             })}/>:<>
           {agent.active?form:<p className="notice">All keys are paused. <a href="/dashboard/agents">Resume the agent</a> to restore access.</p>}

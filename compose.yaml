@@ -11,6 +11,7 @@ services:
       VETO_BUILD_ID: ${VETO_BUILD_ID:-development}
       VETO_STAGE: ${VETO_STAGE:-development}
       VETO_OWNER_ID: ${VETO_OWNER_ID:-}
+      VETO_DUAL_APPROVAL: ${VETO_DUAL_APPROVAL:-false}
       VETO_MFA: ${VETO_MFA:-false}
       VETO_SANDBOX: ${VETO_SANDBOX:-false}
       VETO_PAUSE_FEES: ${VETO_PAUSE_FEES:-false}

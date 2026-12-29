@@ -1,4 +1,4 @@
-import {audit,paused} from './operations.js';
+import {audit,paused,production} from './operations.js';
 import {selected} from './networks.js';
 import {policyFor,policyCheck,policySchema,validatePolicy,submissionError} from './policy.js';
 import {createHash,randomBytes} from 'node:crypto';
@@ -20,6 +20,7 @@ const status=z.strictObject({active:z.boolean()});
 export function installAgents(app:Express,store:ScanStore,config:Settings,operator:RequestHandler){
   const {db}=store;
   db.exec(`
+    CREATE TABLE IF NOT EXISTS policy_proposals(agentId TEXT PRIMARY KEY,author TEXT NOT NULL,body TEXT NOT NULL,expires INTEGER NOT NULL);
     CREATE TABLE IF NOT EXISTS agents(
       id TEXT PRIMARY KEY, name TEXT UNIQUE COLLATE NOCASE NOT NULL, active INTEGER NOT NULL,
       createdAt TEXT NOT NULL
@@ -38,7 +39,8 @@ export function installAgents(app:Express,store:ScanStore,config:Settings,operat
   app.get('/operator/agents',operator,(_req,res)=>{
     const agents=db.prepare('SELECT * FROM agents ORDER BY rowid DESC').all();
     const keys=db.prepare('SELECT id,agentId,name,prefix,scopes,feeBudget,expiresAt,createdAt,lastUsedAt,revokedAt FROM developer_keys ORDER BY rowid DESC').all();
-    res.json({agents:agents.map(a=>({...a,active:!!a.active,policy:policyFor(store,config,String(a.id))})),keys});
+    const proposals=db.prepare("SELECT * FROM policy_proposals WHERE expires>?").all(Date.now());
+    res.json({proposals:proposals.map(p=>({agentId:p.agentId,author:p.author,expires:p.expires,draft:JSON.parse(String(p.body))})),agents:agents.map(a=>({...a,active:!!a.active,policy:policyFor(store,config,String(a.id))})),keys});
   });
   app.put('/operator/agents/:id/policy',operator,(req,res)=>{
     const input=policySchema.safeParse(req.body);
@@ -50,9 +52,26 @@ export function installAgents(app:Express,store:ScanStore,config:Settings,operat
     if(!db.prepare('SELECT id FROM agents WHERE id=?').get(id)){res.status(404).json({error:'Agent not found.'});return;}
     if(current.revision!==input.data.revision){res.status(409).json({error:'Policy changed. Refresh before editing.'});return;}
     const body=JSON.stringify({...input.data,revision:current.revision+1});
+    const increase=(!current.automation&&input.data.automation)||
+      (['daily','maximum','reviewAbove'] as const).some(field=>BigInt(input.data[field])>BigInt(current[field]));
+    if(increase&&(production||selected.live||process.env.VETO_DUAL_APPROVAL==='true')){
+      const existing=db.prepare("SELECT p.* FROM policy_proposals p JOIN members m ON p.author=m.id WHERE p.agentId=? AND m.role IN ('owner','admin') AND p.expires>?").get(id,Date.now());
+      const actor=res.locals.user.id;
+      if(req.get('X-Approve-Policy')==='true'){
+        if(!existing||existing.author===actor||existing.body!==JSON.stringify(input.data)){
+          res.status(409).json({error:'A different administrator must approve the unchanged, active proposal.'});return;
+        }
+        audit(store,res,'approve policy',id,{author:existing.author,revision:current.revision});
+      }else{
+        db.prepare('INSERT OR REPLACE INTO policy_proposals VALUES(?,?,?,?)').run(id,actor,JSON.stringify(input.data),Date.now()+86400000);
+        audit(store,res,'propose policy',id,{before:current,after:input.data});
+        res.status(202).json({pending:true});return;
+      }
+    }
     const saved=db.prepare(`INSERT INTO agent_policy VALUES(?,?) ON CONFLICT(agentId) DO UPDATE
       SET body=excluded.body WHERE json_extract(agent_policy.body,'$.revision')=?`).run(id,body,current.revision);
     if(!saved.changes){res.status(409).json({error:'Policy changed. Refresh before editing.'});return;}
+    db.prepare('DELETE FROM policy_proposals WHERE agentId=?').run(id);
     audit(store,res,'policy',id,{before:current,after:JSON.parse(body)});
     res.json(policyFor(store,config,id));
   });
