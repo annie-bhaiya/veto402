@@ -53,6 +53,8 @@ Configure email confirmation, custom SMTP and sender authentication. Limit allow
 
 Every linked member can read workspace metadata and payment history. Only the authorized on-chain owner wallet can sign review actions. Application roles never grant wallet authority. The role model assumes trusted members within one organization. Owner invitations are bearer codes valid once for 24 hours. Send privately and revoke unused codes. Verify member IDs before changes. Ownership transfer demotes the previous owner to admin and cancels pending invitations. Rotate the bootstrap secret after a transfer. Update the deployment's owner recovery record. Remove departed users, terminate their Supabase sessions and rotate any agent credentials they knew. Removing a user alone cannot revoke a separately held agent key.
 
+In production and live network configurations, raising a payment limit, daily budget or review threshold or enabling automation creates a 24-hour proposal. A different owner or administrator must approve the exact revision in Policies. Set VETO_DUAL_APPROVAL=true to rehearse this in staging. Reductions remain immediately available.
+
 ### Migrations and recovery
 
 1. Stop new submissions, fees and worker activity. Keep a copy of the exact previous application images. Record the deployment identity and profile. Validate ownership of any existing database before opening it with the new release.
