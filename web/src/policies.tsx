@@ -39,7 +39,7 @@ export function Policies({policy,busy,save}:{policy:Policy;busy:boolean;save:(dr
     </div>}
     <label className="automation-toggle"><input type="checkbox" disabled={busy} checked={draft.automation}
       onChange={e=>{setConfirm(false);setDraft({...draft,automation:e.target.checked});}}/>Allow automated submission</label>
-    <small>When enabled, any active key for this agent can queue its own audited payouts. The separate worker sends cleared payments and submits larger ones for owner review.</small>
+    <small>When enabled, only an active key with execution permission can queue its own audited payouts. The separate worker sends cleared payments and submits larger ones for owner review.</small>
     {confirm&&<p role="alert" className="notice">Confirm that this agent may request transfers of ETH to the supplier below. Saving invalidates unsubmitted checks from earlier policy versions.</p>}
     <div className="actions"><button className="primary" disabled={busy||!!issue||!policy.treasuryCap}>{confirm?'Confirm automation':'Save policy'}</button>
       {confirm&&<button type="button" className="quiet" onClick={()=>setConfirm(false)}>Cancel</button>}</div>

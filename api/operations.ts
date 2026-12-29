@@ -6,6 +6,7 @@ export const workspace=process.env.VETO_WORKSPACE || 'local';
 export const buildId=process.env.VETO_BUILD_ID || 'development';
 export const production=process.env.VETO_STAGE==='production';
 export const sandbox=process.env.VETO_SANDBOX==='true'||process.env.VETO_LOCAL_PREVIEW==='1';
+if(sandbox&&(process.env.VETO_HEDERA_NETWORK==='mainnet'||(process.env.VETO_CHAIN_ID&&!['84532','11155111','421614','11155420'].includes(process.env.VETO_CHAIN_ID))))throw Error('Sandbox requires test networks');
 export const paused=(action:'fees'|'signing'|'broadcast')=>sandbox||process.env['VETO_PAUSE_'+action.toUpperCase()]==='true';
 export function migrate(store:ScanStore){
   const db=store.db;

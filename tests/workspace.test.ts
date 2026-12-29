@@ -100,10 +100,11 @@ test('a recent second factor is required for privileged changes',async t=>{
   await once(server,'listening');
   const address=server.address();
   assert.ok(address&&typeof address!=='string');
+  const port=address.port;
   function send(path:string,age:number,aal='aal2'){
     const claims={sub:'verified-user',aal,amr:[{method:'totp',timestamp:Math.floor(Date.now()/1000)-age}]};
     const token='fixture.'+Buffer.from(JSON.stringify(claims)).toString('base64url')+'.test';
-    return fetch('http://127.0.0.1:'+address.port+path,{method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json'},
+    return fetch('http://127.0.0.1:'+port+path,{method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json'},
       body:JSON.stringify(path==='/auth/link'?{code:operator}:{name:'Example'})});
   }
   assert.equal((await send('/auth/link',0,'aal1')).status,403);
@@ -129,7 +130,7 @@ test('a receipt cannot finalize until its canonical block is finalized',async()=
     const scan=store.change(row.id,s=>({...s,execution:'pending',executionHash:'0x12'}))!;
     let height=9n,hash='0x0022';
     const client={getBlock:async()=>({number:height,hash})} as unknown as Parameters<typeof confirmReceipt>[0];
-    const receipt={transactionHash:'0x12',blockNumber:10n,blockHash:'0x0011',status:'reverted',to:payload.account,gasUsed:10n,effectiveGasPrice:2n} as Parameters<typeof confirmReceipt>[3];
+    const receipt={transactionHash:'0x12',blockNumber:10n,blockHash:'0x0011',status:'reverted',to:payload.account,gasUsed:10n,effectiveGasPrice:2n} as unknown as Parameters<typeof confirmReceipt>[3];
     assert.equal(await confirmReceipt(client,store,scan,receipt),null);
     height=10n;
     assert.equal(await confirmReceipt(client,store,scan,receipt),null);
