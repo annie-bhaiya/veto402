@@ -1,0 +1,74 @@
+import type { Express, Response } from 'express';
+import { randomUUID } from 'node:crypto';
+import type { ScanStore } from './store.js';
+
+export const workspace=process.env.VETO_WORKSPACE || 'local';
+export const buildId=process.env.VETO_BUILD_ID || 'development';
+export const production=process.env.VETO_STAGE==='production';
+export const sandbox=process.env.VETO_SANDBOX==='true'||process.env.VETO_LOCAL_PREVIEW==='1';
+export const paused=(action:'fees'|'signing'|'broadcast')=>sandbox||process.env['VETO_PAUSE_'+action.toUpperCase()]==='true';
+export function migrate(store:ScanStore){
+  const db=store.db;
+  db.exec('BEGIN IMMEDIATE');
+  try{
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS installation(id INTEGER PRIMARY KEY CHECK(id=1),workspace TEXT NOT NULL,version INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS members(id TEXT PRIMARY KEY,role TEXT NOT NULL,joined TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS invitations(digest TEXT PRIMARY KEY,role TEXT NOT NULL,expires INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS events(seq INTEGER PRIMARY KEY,actor TEXT NOT NULL,action TEXT NOT NULL,subject TEXT NOT NULL,at TEXT NOT NULL,request TEXT NOT NULL,detail TEXT NOT NULL);
+      CREATE TRIGGER IF NOT EXISTS immutable_events BEFORE UPDATE ON events BEGIN SELECT RAISE(ABORT,'Append only'); END;
+      CREATE TRIGGER IF NOT EXISTS retain_events BEFORE DELETE ON events BEGIN SELECT RAISE(ABORT,'Append only'); END;
+      CREATE TABLE IF NOT EXISTS worker_state(id INTEGER PRIMARY KEY CHECK(id=1),heartbeat INTEGER NOT NULL);
+      CREATE TABLE IF NOT EXISTS assignments(scan TEXT PRIMARY KEY,assignee TEXT NOT NULL,due INTEGER NOT NULL);
+      CREATE INDEX IF NOT EXISTS scan_agent_state ON scans(json_extract(body,'$.agentId'),json_extract(body,'$.execution'));
+      CREATE INDEX IF NOT EXISTS scan_state ON scans(json_extract(body,'$.execution'));
+    `);
+    db.prepare('INSERT OR IGNORE INTO installation VALUES(1,?,1)').run(workspace);
+    const row=db.prepare('SELECT * FROM installation').get()!;
+    if(row.workspace!==workspace||row.version!==1)throw Error('Unexpected workspace or schema version');
+    db.exec('COMMIT');
+  }catch(e){db.exec('ROLLBACK');throw e;}
+}
+export function audit(store:ScanStore,res:Response,action:string,subject:string,detail:object={}){
+  store.db.prepare('INSERT INTO events(actor,action,subject,at,request,detail) VALUES(?,?,?,?,?,?)')
+    .run(res.locals.user?.id??res.locals.agent?.keyId??'system',action,subject,new Date().toISOString(),res.locals.requestId,JSON.stringify(detail));
+}
+export function installOperations(app:Express,store:ScanStore){
+  migrate(store);
+  const limits=new Map<string,{end:number,count:number}>();
+  const stats={requests:0,errors:0,limited:0,inflight:0};
+  function take(key:string,max:number){
+    const now=Date.now();
+    let slot=limits.get(key);
+    if(!slot||slot.end<=now){
+      if(limits.size>=10000){
+        for(const [id,bucket] of limits)if(bucket.end<=now)limits.delete(id);
+        if(limits.size>=10000)return false;
+      }
+      slot={end:now+60000,count:0};
+      limits.set(key,slot);
+    }
+    return ++slot.count<=max;
+  }
+  app.use((req,res,next)=>{
+    const id=randomUUID(),start=Date.now();
+    res.locals.requestId=id;
+    res.set({'X-Request-ID':id,'X-API-Version':'1','X-Build-ID':buildId,'Cache-Control':'no-store','Referrer-Policy':'no-referrer'});
+    if(req.path==='/health'||req.path==='/ready')return next();
+    stats.requests++;
+    const reject=()=>{stats.limited++;res.set('Retry-After','60').status(429).json({error:'Request limit reached. Retry in one minute.',requestId:id});};
+    res.locals.allow=(key:string,max:number)=>{if(take(key,max))return true;reject();return false;};
+    const group=req.path==='/auth/link'?'login':req.method==='GET'?'read':'write';
+    if(stats.inflight>=64||!take('total',3600)||!take(req.ip+':'+group,group==='login'?30:group==='read'?600:120))return reject();
+    stats.inflight++;
+    res.once('close',()=>{
+      stats.inflight--;
+      if(res.statusCode>=500)stats.errors++;
+      if(production||res.statusCode>=500)console.info(JSON.stringify({id,route:req.route?.path??'unknown',status:res.statusCode,ms:Date.now()-start}));
+    });
+    next();
+  });
+  return ()=>({...stats,workspace,buildId,version:1,sandbox,paused:{fees:paused('fees'),signing:paused('signing'),broadcast:paused('broadcast')},
+    worker:store.db.prepare('SELECT heartbeat FROM worker_state').get()?.heartbeat??null,
+    queue:store.db.prepare("SELECT json_extract(body,'$.execution') AS state,count(*) AS total,min(json_extract(body,'$.queuedAt')) AS oldest FROM scans GROUP BY state").all()});
+}
