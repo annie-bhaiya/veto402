@@ -1,11 +1,14 @@
+import {audit,production} from './operations.js';
+import {inviteHash,team} from './team.js';
 import {createHmac} from 'node:crypto';
 import {createClient} from '@supabase/supabase-js';
 import type {Express,RequestHandler} from 'express';
 import {matches} from './clearance.js';
 import type {ScanStore} from './store.js';
 
-const url='https://nhsasemkkdgygwiejlye.supabase.co';
-const publishableKey='sb_publishable_FFnmO5X1JygJs0HP0DXeAQ_7sP4ZSHA';
+export const url=process.env.SUPABASE_URL||'https://nhsasemkkdgygwiejlye.supabase.co';
+const publishableKey=process.env.SUPABASE_PUBLISHABLE_KEY||'sb_publishable_FFnmO5X1JygJs0HP0DXeAQ_7sP4ZSHA';
+if(!/^https:\/\/[a-z0-9.-]+$/.test(url)||!!process.env.SUPABASE_URL!==!!process.env.SUPABASE_PUBLISHABLE_KEY)throw Error('Configure a Supabase HTTPS origin and publishable key together');
 const client=createClient(url,publishableKey,{auth:{autoRefreshToken:false,persistSession:false,detectSessionInUrl:false}});
 export async function verifySession(token:string){
   if(!/^[\w-]+\.[\w-]+\.[\w-]+$/.test(token))return null;
@@ -27,9 +30,11 @@ export function installAuth(app:Express,store:ScanStore,operator:string|undefine
     const id=await verify(header.slice(7));
     if(!id)return null;
     const row=db.prepare('SELECT proof FROM operator_links WHERE user_id=?').get(id);
-    return {id,linked:!!row&&matches(String(row.proof),proof(id))};
+    const member=db.prepare('SELECT role FROM members WHERE id=?').get(id);
+    const linked=!!member&&!!row&&matches(String(row.proof),proof(id));
+    return {id,linked,role:String(member?.role??'')};
   }
-  app.get('/auth/config',(_req,res)=>res.json({url,publishableKey,localPreview:process.env.VETO_LOCAL_PREVIEW==='1'}));
+  app.get('/auth/config',(_req,res)=>res.json({url,publishableKey,mfa:production||process.env.VETO_MFA==="true",localPreview:process.env.VETO_LOCAL_PREVIEW==='1'}));
   app.post('/auth/link',async(req,res)=>{
     if(!operator){res.status(503).json({error:'Operator access has not been configured.'});return;}
     let user;
@@ -39,11 +44,26 @@ export function installAuth(app:Express,store:ScanStore,operator:string|undefine
       return;
     }
     if(!user){res.status(401).json({error:'Sign in again with a confirmed email address.'});return;}
+    res.locals.user=user;
+    if(!res.locals.allow('link:'+user.id,20))return;
     if(!user.linked && req.body?.code!==undefined){
-      if(typeof req.body.code!=='string'||!matches(req.body.code,operator)){
-        res.status(403).json({error:'Check that you copied the entire operator code for this workspace. Ask the administrator if it changed.'});return;
+      const code=typeof req.body.code==='string'?req.body.code:'';
+      const owner=db.prepare("SELECT id FROM members WHERE role='owner'").get();
+      const bootstrap=(!owner||owner.id===user.id)&&matches(code,operator)&&
+        (!(production||process.env.VETO_OWNER_ID)||user.id===process.env.VETO_OWNER_ID);
+      const invitation=db.prepare('SELECT role FROM invitations WHERE digest=? AND expires>?').get(inviteHash(code),Date.now());
+      if(!bootstrap&&(!invitation||owner?.id===user.id)){
+        res.status(403).json({error:'Use an unused workspace invitation or ask the owner for a new one.'});return;
       }
-      db.prepare('INSERT OR REPLACE INTO operator_links VALUES(?,?)').run(user.id,proof(user.id));
+      db.exec('BEGIN IMMEDIATE');
+      try{
+        const role=bootstrap?'owner':String(invitation!.role);
+        if(!bootstrap)db.prepare('DELETE FROM invitations WHERE digest=?').run(inviteHash(code));
+        db.prepare('INSERT OR REPLACE INTO operator_links VALUES(?,?)').run(user.id,proof(user.id));
+        db.prepare('INSERT OR REPLACE INTO members VALUES(?,?,?)').run(user.id,role,new Date().toISOString());
+        audit(store,res,'join',user.id,{role});
+        db.exec('COMMIT');
+      }catch(e){db.exec('ROLLBACK');throw e;}
       user.linked=true;
     }
     res.json({linked:user.linked});
@@ -51,7 +71,17 @@ export function installAuth(app:Express,store:ScanStore,operator:string|undefine
   const auth:RequestHandler=async(req,res,next)=>{
     const user=await identify(req.get('authorization')??'');
     if(!user?.linked){res.status(user?403:401).json({error:'A linked Supabase operator account is required.'});return;}
+    res.locals.user=user;
+    if(!res.locals.allow('user:'+user.id,300))return;
+    const path=req.path.toLowerCase();
+    const write=req.method!=='GET'&&req.method!=='HEAD';
+    const allowed=path.startsWith('/operator/team')?['owner']:
+      path.endsWith('/preflight')?['owner','admin','operator','developer']:
+      path.endsWith('/policy')?['owner','admin']:
+      path.endsWith('/assign')?['owner','admin','operator','approver']:['owner','admin','developer'];
+    if(write&&!allowed.includes(user.role)){res.status(403).json({error:'Your workspace role does not permit this action.'});return;}
     next();
   };
+  team(app,store,auth);
   return {auth,identify};
 }
