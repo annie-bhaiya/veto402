@@ -1,3 +1,4 @@
+import {paused} from './operations.js';
 import {selected} from './networks.js';
 import {policyCheck} from './policy.js';
 import { createHash } from 'node:crypto';
@@ -9,7 +10,7 @@ import type { Scan, ScanStore } from './store.js';
 import { evaluate } from './treasury.js';
 
 export const paymentConfigured = (config: Settings) =>
-  !!(config.broker && config.brokerKey && config.topic && config.providerUrl && config.providerPayTo
+  !paused('fees') && !!(config.broker && config.brokerKey && config.topic && config.providerUrl && config.providerPayTo
     && config.providerMax && config.clearanceKey && config.operator
     && config.agent && config.treasury && config.target && config.cap && config.rpc);
 

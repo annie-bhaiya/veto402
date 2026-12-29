@@ -1,0 +1,48 @@
+import type {Express,RequestHandler} from 'express';
+import type {ScanStore,Scan} from './store.js';
+import type {Settings} from './config.js';
+import {view} from './broker.js';
+import {audit} from './operations.js';
+
+export function activity(app:Express,store:ScanStore,config:Settings,auth:RequestHandler){
+  const db=store.db;
+  app.get('/operator/reviews',auth,(_req,res)=>{
+    const count=db.prepare("SELECT count(*) AS count FROM scans WHERE json_extract(body,'$.execution')='awaiting review'").get()!.count;
+    res.json({count});
+  });
+  app.post('/operator/reviews/:id/assign',auth,(req,res)=>{
+    const id=String(req.params.id),user=req.body?.assignee;
+    if(store.get(id)?.execution!=='awaiting review'||typeof user!=='string'||!db.prepare('SELECT id FROM members WHERE id=?').get(user)){
+      res.status(409).json({error:'Select an outstanding review and an active member.'});return;
+    }
+    const due=Date.now()+86400000;
+    db.prepare('INSERT OR REPLACE INTO assignments VALUES(?,?,?)').run(id,user,due);
+    audit(store,res,'assign',id,{user,due});
+    res.json({user,due});
+  });
+  app.get('/operator/history',auth,(req,res)=>{
+    const where=['s.rowid < ?'];
+    const args:(string|number)[]=[Number(req.query.before)||Number.MAX_SAFE_INTEGER];
+    for(const [field,query] of Object.entries({agentId:'agent',execution:'status'})){
+      if(req.query[query]){
+        where.push("json_extract(s.body,'$."+field+"')=?");
+        args.push(String(req.query[query]));
+      }
+    }
+    for(const [key,op] of [['from','>='],['to','<=']]){
+      if(req.query[key]){
+        const date=String(req.query[key]);
+        if(!/^\d{4}-\d{2}-\d{2}$/.test(date)){res.status(400).json({error:'Use ISO dates.'});return;}
+        where.push("json_extract(s.body,'$.createdAt')"+op+"?");
+        args.push(date+(key==='to'?'T23:59:59.999Z':''));
+      }
+    }
+    if(req.query.q){
+      where.push("instr(lower(s.id||' '||s.digest||' '||coalesce(json_extract(s.body,'$.payload.target'),'')),lower(?))>0");
+      args.push(String(req.query.q).slice(0,128));
+    }
+    const rows=db.prepare('SELECT s.rowid AS cursor,s.body,a.assignee,a.due FROM scans s LEFT JOIN assignments a ON a.scan=s.id WHERE '+where.join(' AND ')+' ORDER BY s.rowid DESC LIMIT 51').all(...args);
+    const items=rows.slice(0,50).map(row=>({...view(config,JSON.parse(String(row.body)) as Scan,true),assignee:row.assignee,due:row.due}));
+    res.json({items,next:rows.length>50?rows[49].cursor:null});
+  });
+}

@@ -1,3 +1,6 @@
+import {url as authUrl} from './auth.js';
+import {production,workspace} from './operations.js';
+import {selected} from './networks.js';
 import { resolve } from 'node:path';
 import express from 'express';
 import { settings } from './config.js';
@@ -5,6 +8,8 @@ import { buildApp } from './app.js';
 import { ScanStore } from './store.js';
 import { reconcileExecution } from './execution.js';
 
+if(production&&(!process.env.VETO_OWNER_ID||workspace==='local'||!process.env.SUPABASE_URL||!process.env.VETO_BUILD_ID||
+    selected.profile!=='84532/testnet'||process.env.VETO_SANDBOX!=='true'))throw Error('Pilot requires an isolated workspace, owner, build, Supabase and testnet sandbox');
 const config = settings();
 const store = new ScanStore(config.state);
 const {app, broker} = buildApp(config, store);
@@ -19,7 +24,7 @@ function serveDashboard(directory: string) {
   dashboard.use((_req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'no-referrer');
-    res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self' https://nhsasemkkdgygwiejlye.supabase.co; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'");
+    res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self' " + authUrl + "; frame-ancestors 'none'; object-src 'none'; base-uri 'none'; form-action 'self'");
     next();
   });
   dashboard.use('/api', app, (_req, res) => res.status(404).json({error:'API route not found'}));
@@ -38,7 +43,7 @@ const timer = setInterval(async () => {
   cycle = (async () => {
     for (const scan of [...store.pendingExecution(), ...store.awaitingReview()]) {
       if (stopping) return;
-      await reconcileExecution(config,store,scan).catch(()=>{});
+      await reconcileExecution(config,store,scan).catch(()=>console.warn('Reconciliation deferred',scan.id));
     }
     for (const scan of store.reconciling()) {
       if (stopping) return;

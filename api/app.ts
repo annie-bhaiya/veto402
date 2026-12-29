@@ -1,3 +1,5 @@
+import {installOperations,paused,sandbox,workspace,production} from './operations.js';
+import {activity} from './activity.js';
 import {selected} from './networks.js';
 import {policyCheck} from './policy.js';
 import {installAgents} from './agents.js';
@@ -21,6 +23,7 @@ const requestKey = z.string().regex(/^[a-zA-Z0-9_-]{32,96}$/);
 
 export function buildApp(config: Settings, store: ScanStore,verify=verifySession) {
   const app = express();
+  const metrics=installOperations(app,store);
   app.disable('x-powered-by');
   app.use(express.json({limit:'16kb', strict:true}));
   app.use((_req, res, next) => {
@@ -29,6 +32,8 @@ export function buildApp(config: Settings, store: ScanStore,verify=verifySession
     next();
   });
   const {auth,identify}=installAuth(app,store,config.operator,verify);
+  activity(app,store,config,auth);
+  app.get('/operator/status',auth,(_req,res)=>res.json(metrics()));
   const agents=installAgents(app,store,config,auth);
   const broker = createBroker(config, store);
   const session = new AsyncLocalStorage<{payload:Payload; key:string; id?:string; agentId?:string; keyId?:string}>();
@@ -36,6 +41,7 @@ export function buildApp(config: Settings, store: ScanStore,verify=verifySession
     const resource = new x402ResourceServer(new HTTPFacilitatorClient({url:config.facilitator, timeoutMs:7500}))
       .register(network, new ExactHederaScheme())
       .onBeforeSettle(async ({paymentPayload, requirements}) => {
+        if(paused('fees'))return {abort:true,reason:'Paid checks paused'};
         const context = session.getStore();
         if (!context) return {abort:true, reason:'Missing scan request'};
         let candidate: string;
@@ -77,7 +83,7 @@ export function buildApp(config: Settings, store: ScanStore,verify=verifySession
     res.json({status:'ready'});
   });
   app.get('/config', (_req,res) => res.json({
-    chainId:selected.info.id,chainName:selected.info.name,network, asset, fee:config.fee, broker:config.broker ?? null, acceptsPayments:paymentConfigured(config),
+    sandbox,workspace,chainId:selected.info.id,chainName:selected.info.name,network, asset, fee:config.fee, broker:config.broker ?? null, acceptsPayments:paymentConfigured(config),
     account:config.treasury ?? null, target:config.target ?? null, deniedTarget:config.deniedTarget ?? null,
     agent:config.agent ?? null, selector:relaySelector,
     sampleValue:config.reviewAbove === '0' ? '1' : (config.reviewAbove ?? '1'),
@@ -138,6 +144,8 @@ export function buildApp(config: Settings, store: ScanStore,verify=verifySession
       res.status(existing.result ? 200 : 202).json(view(config, existing));
       return;
     }
+    if(paused('fees')){res.status(503).json({error:'Paid scans are paused.'});return;}
+    if(production&&!agent){res.status(401).json({error:'Use an agent key for paid scans.'});return;}
     if(agent){
       const {error}=policyCheck(store,config,agent.id,parsed.data);
       if(error){res.status(409).json({error});return;}
@@ -159,8 +167,8 @@ export function buildApp(config: Settings, store: ScanStore,verify=verifySession
     const id = req.params.id;
     const scan = idPattern.test(id) ? store.get(id) : null;
     const header=req.get('authorization')??'';
-    const operator=scan?.agentId && !header.startsWith('Bearer veto_') && (await identify(header))?.linked;
-    if (!scan || (scan.agentId && !operator && agents.authenticate(header)?.id!==scan.agentId)) {
+    const operator=scan && !header.startsWith('Bearer veto_') && (await identify(header))?.linked;
+    if (!scan || (production&&!scan.agentId&&!operator) || (scan.agentId && !operator && agents.authenticate(header,'read')?.id!==scan.agentId)) {
       res.status(404).json({error:'Scan reference was not found'});
       return;
     }
@@ -175,7 +183,7 @@ export function buildApp(config: Settings, store: ScanStore,verify=verifySession
     if (res.headersSent) { next(error); return; }
     const status = error.status === 400 || error.status === 413 ? error.status : 503;
     if (status === 503) console.error('Request failed', error instanceof Error ? error.name : 'error');
-    res.status(status).json({error:status === 503 ? 'Service unavailable' : 'Invalid JSON request'});
+    res.status(status).json({error:status === 503 ? 'Service unavailable. Reference '+res.locals.requestId : 'Invalid JSON request'});
   };
   app.use(handler);
   return {app, broker};
