@@ -6,7 +6,7 @@ import {parseEnv} from 'node:util';
 if(process.env.VETO_STAGE==='production')throw Error('Local preview cannot run as production');
 const settings=existsSync('.env')?parseEnv(readFileSync('.env','utf8')):{};
 for(const key of Object.keys(settings)){
-  if(key.startsWith('TREASURY_')||['VETO_CHAIN_ID','VETO_HEDERA_NETWORK','EVM_RPC_URL','VETO_ALLOW_MAINNET','BASE_SEPOLIA_RPC_URL','SCAN_FEE_TINYBARS'].includes(key))process.env[key]=settings[key];
+  if(key.startsWith('TREASURY_')||['SUPABASE_URL','SUPABASE_PUBLISHABLE_KEY','VETO_MFA','VETO_CHAIN_ID','VETO_HEDERA_NETWORK','EVM_RPC_URL','VETO_ALLOW_MAINNET','BASE_SEPOLIA_RPC_URL','SCAN_FEE_TINYBARS'].includes(key))process.env[key]=settings[key];
 }
 const {selected}=await import('../dist/api/networks.js');
 if(selected.live)throw Error('Local preview requires test networks. Use npm run sandbox for isolated fixtures.');

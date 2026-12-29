@@ -8,9 +8,10 @@ import { buildApp } from './app.js';
 import { ScanStore } from './store.js';
 import { reconcileExecution } from './execution.js';
 
-if(production&&(!process.env.VETO_OWNER_ID||workspace==='local'||!process.env.SUPABASE_URL||!process.env.VETO_BUILD_ID||
+if(production&&(!process.env.VETO_OWNER_ID||workspace==='local'||!process.env.SUPABASE_URL||(!process.env.VETO_BUILD_ID||process.env.VETO_BUILD_ID==='development')||
     selected.profile!=='84532/testnet'||process.env.VETO_SANDBOX!=='true'))throw Error('Pilot requires an isolated workspace, owner, build, Supabase and testnet sandbox');
 const config = settings();
+if(production&&(!config.operator||config.brokerKey||config.clearanceKey))throw Error('Pilot requires operator access and no payment credentials');
 const store = new ScanStore(config.state);
 const {app, broker} = buildApp(config, store);
 const webRoot = process.env.WEB_ROOT;

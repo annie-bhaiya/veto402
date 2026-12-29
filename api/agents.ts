@@ -123,6 +123,7 @@ export function installAgents(app:Express,store:ScanStore,config:Settings,operat
     const route=String(req.route.path);
     const scope=route==='/scan'?'buy':route.endsWith('preflight')?'simulate':route.includes('executions')?'execute':'read';
     const agent=authenticate(req.get('authorization'),scope);
+    if(!agent&&scope!=='read'&&authenticate(req.get('authorization'))){res.status(403).json({error:'This key lacks '+scope+' permission.'});return;}
     if(!agent){res.status(401).json({error:'Use a valid API key for an active agent.'});return;}
     if(!res.locals.allow('key:'+agent.keyId,180)||!res.locals.allow('agent:'+agent.id,360))return;
     res.locals.agent=agent;

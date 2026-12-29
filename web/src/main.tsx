@@ -14,7 +14,7 @@ import { preflight,type Particle,quotePayout, type DemoConfig as Config } from '
 type Payload = {chainId:number; account:string; target:string; calldata:string; value:string};
 type Receipt = {id:string; amount:string};
 type RecordData = {
-  settlementStage?:string;assignee?:string;due?:number;reviewReleaseAt?:string;
+  executionGasWei?:string;reviewGasWei?:string;settlementStage?:string;assignee?:string;due?:number;reviewReleaseAt?:string;
   id:string; agentId?:string; queuedAt?:string; queueError?:string; payload:Payload; digest:string; verdict:string|null; execution:string; createdAt:string;
   paymentStatus:string; providerStatus:string; auditStatus:string; reviewId:string|null;
   incoming:Receipt|null; outgoing:Receipt|null; knownFees:string; margin:string|null;
@@ -132,7 +132,7 @@ function RecordDetails({scan}: {scan:RecordData}) {
       {scan.auditStatus!=='published'?'Wait for the audit record before requesting submission.':
         scan.verdict==='review'?'Request an owner review to put this payment in the Treasury queue.':'The payment passed. Request execution to send it.'}
       {' '}<a href="/docs#submit">How to submit</a></Notice>}
-    {scan.execution==='pending'&&<Notice>Waiting for a network receipt. Check the transaction link below before retrying.</Notice>}
+    {scan.execution==='pending'&&<Notice>{scan.settlementStage==='included'?'Included in a block. Waiting for finality.':scan.settlementStage==='unresolved'?'Settlement needs operator review. Do not send another payment.':'Waiting for a network receipt. Check the original transaction before retrying.'}</Notice>}
     {!expired&&scan.queuedAt&&scan.execution==='unsubmitted'&&<Notice error={!!scan.queueError}>{scan.queueError??'Queued for the treasury worker.'}</Notice>}
     {expired && <Notice error>The check expired before the payment was sent. Run a new check to continue.</Notice>}
     {scan.verdict==='blocked' && <Notice>{scan.result?.reasons[0]??'The payment did not pass the checks.'}</Notice>}
@@ -147,6 +147,8 @@ function RecordDetails({scan}: {scan:RecordData}) {
         <div><dt>Test run of the payment</dt><dd>{scan.result?.simulation ?? 'Waiting for the check fee'}</dd></div>
         <div><dt>Network fees confirmed so far</dt><dd>{number(scan.knownFees)} HBAR</dd></div>
         <div><dt>veto402 keeps after costs</dt><dd>{scan.margin === null ? 'Waiting for final fees' : number(scan.margin) + ' HBAR'}</dd></div>
+        {scan.executionGasWei&&<div><dt>Execution gas</dt><dd>{number(scan.executionGasWei,18)} ETH</dd></div>}
+        {scan.reviewGasWei&&<div><dt>Review gas</dt><dd>{number(scan.reviewGasWei,18)} ETH</dd></div>}
         {scan.clearanceExpiresAt && <div><dt>Check valid until</dt><dd>{showDate(scan.clearanceExpiresAt)}</dd></div>}
         {scan.reviewId && <div><dt>Owner review request</dt><dd>{scan.reviewId}</dd></div>}
       </dl>

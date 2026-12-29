@@ -147,7 +147,7 @@ export function Docs(){
       <Topic id="policies"><p>Ask the treasury administrator for the addresses deployed on the payout chain. The API reads <code>TREASURY_ACCOUNT</code> (team account), <code>TREASURY_TARGET</code> (payout contract), <code>TREASURY_RECIPIENT</code> (supplier), and <code>TREASURY_CAP_WEI</code> (contract limit). These values come from the deployment, not your personal wallet.</p><p>Open Policies and set a maximum per payment, a rolling 24-hour budget and the amount above which the owner must review. All amounts are decimal strings in wei. A review threshold of zero requires approval for every payment.</p>
       <p>Pending transfers and outstanding reviews reserve budget. Saving new limits invalidates earlier unsubmitted checks. The fixed supplier and on-chain cap still apply.</p></Topic>
       <Topic id="preflight"><p>Open <a href="/dashboard/scan">Check payment</a> for a browser simulation. To test the SDK instead, append this to the quickstart example to simulate a one-wei payment. Inspect the checks and route. A simulation never authorizes a transfer.</p><Code>{preview}</Code></Topic>
-      <Topic id="paid"><p>A configured broker charges an HBAR fee on the configured Hedera network through x402. Use a separate ECDSA payer and pin the broker ID and maximum fee. Persist one UUID per proposal and reuse it on retries. The local preview disables paid checks.</p>
+      <Topic id="paid"><p>A check buys a WETH market observation, payment simulation and decision record. The service checks whether data arrived. It does not score its text or guarantee a safe payout. The check fee is separate from ETH and gas. Use a key with buy permission.</p><p>A configured broker charges an HBAR fee on the configured Hedera network through x402. Use a separate ECDSA payer and pin the broker ID and maximum fee. Persist one UUID per proposal and reuse it on retries. The local preview disables paid checks.</p>
         <p>Get <code>PAYER_HEDERA_ACCOUNT</code> and its ECDSA key from a dedicated funded account on that network. Ask the operator for <code>BROKER_HEDERA_ACCOUNT</code> and verify it independently. Set <code>MAX_SCAN_FEE_TINYBARS</code> to your own fee ceiling. One HBAR equals 100,000,000 tinybars.</p>
         <p>Generate <code>PROPOSAL_UUID</code> once with <code>crypto.randomUUID()</code>, store it with the proposal, and pass that same value each time you retry. The example uses the payment from the free preflight above.</p>
         <Code>{`const paid = new Veto402({
@@ -162,7 +162,7 @@ export function Docs(){
 });
 const scan = await paid.scan(payment, process.env.PROPOSAL_UUID);
 const verdict = await paid.waitForVerdict(scan.id);`}</Code></Topic>
-      <Topic id="submit"><p>Enable automated submission for the agent and run <code>npm run worker</code> with the signing credentials and shared database. Verify the amount and recipient, then check the audit and expiry. A cleared request can move ETH. A review request needs the owner’s wallet in Treasury.</p>
+      <Topic id="submit"><p>Use a key with buy and execute permissions. Enable automated submission for the agent and run <code>npm run worker</code> with the signing credentials and shared database. Verify the amount and recipient, then check the audit and expiry. A cleared request can move ETH. A review request needs the owner’s wallet in Treasury.</p>
         <Code>{`const current = await paid.getScan(scan.id);
 if (current.auditStatus === 'published' &&
     ['cleared', 'review'].includes(current.verdict) &&

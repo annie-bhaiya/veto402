@@ -9,7 +9,7 @@ import type {ScanStore} from './store.js';
 export const url=process.env.SUPABASE_URL||'https://nhsasemkkdgygwiejlye.supabase.co';
 const publishableKey=process.env.SUPABASE_PUBLISHABLE_KEY||'sb_publishable_FFnmO5X1JygJs0HP0DXeAQ_7sP4ZSHA';
 if(!/^https:\/\/[a-z0-9.-]+$/.test(url)||!!process.env.SUPABASE_URL!==!!process.env.SUPABASE_PUBLISHABLE_KEY)throw Error('Configure a Supabase HTTPS origin and publishable key together');
-const client=createClient(url,publishableKey,{auth:{autoRefreshToken:false,persistSession:false,detectSessionInUrl:false}});
+const client=createClient(url,publishableKey,{global:{fetch:(input,init)=>fetch(input,{...init,signal:AbortSignal.timeout(8000)})},auth:{autoRefreshToken:false,persistSession:false,detectSessionInUrl:false}});
 export async function verifySession(token:string){
   if(!/^[\w-]+\.[\w-]+\.[\w-]+$/.test(token))return null;
   const {data:{user},error}=await client.auth.getUser(token);
