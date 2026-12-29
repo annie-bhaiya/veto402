@@ -7,10 +7,10 @@ import type {Wallet} from './wallet';
 import {formatEther} from 'viem';
 
 const pages={
-  team:['Team',Users],
+
   overview:['Overview',LayoutDashboard],agents:['Agents',Bot],policies:['Policies',SlidersHorizontal],
   activity:['Activity',Activity],treasury:['Treasury',Landmark],scan:['Check payment',ScanLine],
-  developers:['Developers',KeyRound],wallet:['Wallet',WalletCards]
+  developers:['Developers',KeyRound],wallet:['Wallet',WalletCards],team:['Team',Users]
 } as const;
 export type Page=keyof typeof pages;
 const help:Record<Page,string>={
@@ -18,7 +18,7 @@ const help:Record<Page,string>={
   developers:'/docs#credentials',treasury:'/docs#submit',wallet:'/docs#wallet',scan:'/docs#preflight'
 };
 type Access={token:string;logout:()=>void};
-export function Dashboard({page,wallet,children}:{page:Page;wallet:Wallet;children:(access:Access)=>ReactNode}){
+export function Dashboard({page,wallet,children,workspace,supplier}:{workspace?:string;supplier?:string|null;page:Page;wallet:Wallet;children:(access:Access)=>ReactNode}){
   const [client,setClient]=useState<SupabaseClient>();
   const [session,setSession]=useState<Session|null>();
   const [mfa,setMfa]=useState(false);
@@ -181,7 +181,7 @@ export function Dashboard({page,wallet,children}:{page:Page;wallet:Wallet;childr
         return <a key={key} href={key==='overview'?'/dashboard':'/dashboard/'+key} aria-current={key===page?'page':undefined}><Icon size={19}/>{label}</a>;
       })}</nav>
       <a href={help[page]}><BookOpen size={18}/>Page guide<ArrowUpRight size={15}/></a>
-      <small>{session.user.email}</small><button onClick={logout}><LogOut size={18}/>Sign out</button>
+      <small>{workspace} · {wallet.sandbox?'Sandbox':'Treasury'}<br/>{wallet.treasuryId} · {supplier?<span title={supplier}>{supplier.slice(0,8)}…{supplier.slice(-5)}</span>:'No supplier'}<br/>{session.user.email}</small><button onClick={logout}><LogOut size={18}/>Sign out</button>
     </aside>
     <div className="workspace" inert={open}>
       <header><button ref={trigger} className="mobile-menu" aria-label="Open navigation" onClick={()=>toggle(true)}><Menu/></button>

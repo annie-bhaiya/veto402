@@ -2,7 +2,7 @@ import {Policies,type Policy} from './policies';
 import {useEffect,useRef,useState,type FormEvent} from 'react';
 
 type Agent={policy:Policy;id:string;name:string;active:boolean;createdAt:string};
-type Key={id:string;agentId:string;name:string;prefix:string;createdAt:string;lastUsedAt:string|null;revokedAt:string|null};
+type Key={scopes:string;expiresAt:string|null;id:string;agentId:string;name:string;prefix:string;createdAt:string;lastUsedAt:string|null;revokedAt:string|null};
 type Registry={agents:Agent[];keys:Key[]};
 const date=(value:string)=>new Date(value).toLocaleString();
 const example=(chainId:number,network:string,live:boolean)=>`import { Veto402 } from '@veto402/sdk';
@@ -30,6 +30,8 @@ export function Agents({token,developers,policies,lock,chainId,feeNetwork,live}:
   const guidance=useRef<HTMLDivElement>(null);
   const [data,setData]=useState<Registry>();
   const [selected,select]=useState(new URLSearchParams(location.search).get('agent')??'');
+  const [level,chooseLevel]=useState('read,simulate');
+  const [days,lifetime]=useState(90);
   const [name,setName]=useState('');
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
@@ -40,7 +42,7 @@ export function Agents({token,developers,policies,lock,chainId,feeNetwork,live}:
   const [notice,setNotice]=useState('');
   const agent=data?.agents.find(item=>item.id===selected)??data?.agents[0];
   const keys=data?.keys.filter(key=>key.agentId===agent?.id)??[];
-  const activeKeys=keys.filter(k=>!k.revokedAt);
+  const activeKeys=keys.filter(k=>!k.revokedAt&&(!k.expiresAt||Date.parse(k.expiresAt)>Date.now()));
   async function request(path:string,method='GET',body?:object){
     const response=await fetch('/api/operator/'+path,{method,headers:{authorization:'Bearer '+token,
       ...(body?{'content-type':'application/json'}:{})},body:JSON.stringify(body),signal:AbortSignal.timeout(12000)});
@@ -66,7 +68,7 @@ export function Agents({token,developers,policies,lock,chainId,feeNetwork,live}:
     if(!name.trim()||busy||secret)return;
     void update(async()=>{
       if(developers&&agent){
-        const result=await request('agents/'+agent.id+'/keys','POST',{name});
+        const result=await request('agents/'+agent.id+'/keys','POST',{name,scopes:level.split(','),days});
         setSecret(result.secret);setCopied('');
       }else if(!developers){
         const created=await request('agents','POST',{name});
@@ -84,6 +86,10 @@ export function Agents({token,developers,policies,lock,chainId,feeNetwork,live}:
       <small>{developers?'Choose a label so you can identify this key later, such as the server or environment.':'Give your program a unique name. You can connect its code after registration.'}</small>
       <input value={name} required maxLength={64} autoComplete="off" disabled={busy||!!secret}
         placeholder={developers?'Staging server':'Procurement agent'} onChange={e=>setName(e.target.value)}/></label>
+    {developers&&<div className="key-options"><label>Permissions<select value={level} onChange={e=>chooseLevel(e.target.value)}>
+      <option value="read">Read only</option><option value="read,simulate">Read and simulate</option>
+      <option value="read,simulate,buy">Also buy checks</option><option value="read,simulate,buy,execute">Also request execution</option>
+    </select></label><label>Expires in<select value={days} onChange={e=>lifetime(Number(e.target.value))}>{[1,7,30,90,365].map(n=><option key={n} value={n}>{n} days</option>)}</select></label></div>}
     <button className="primary" disabled={busy||!!secret||!name.trim()}>{developers?'Create API key':'Register agent'}</button>
   </form>;
   return <>
@@ -120,7 +126,7 @@ export function Agents({token,developers,policies,lock,chainId,feeNetwork,live}:
           {keys.map(key=><article className="agent-row" key={key.id}>
             <div><h3>{key.name}</h3><code>{key.prefix}…</code>
               <small>Created {date(key.createdAt)}</small>
-              <small>{key.revokedAt?'Revoked '+date(key.revokedAt):key.lastUsedAt?'Last used '+date(key.lastUsedAt):'Never used'}</small></div>
+              <small>{key.scopes} · {key.expiresAt?'Expires '+date(key.expiresAt):'Legacy key, rotate soon'}</small><small>{key.revokedAt?'Revoked '+date(key.revokedAt):key.lastUsedAt?'Last used '+date(key.lastUsedAt):'Never used'}</small></div>
             {!key.revokedAt&&(confirm===key.id?<div><p>Revoke permanently? This stops requests using this key.</p><div className="actions">
               <button className="quiet danger" disabled={busy} onClick={()=>update(async()=>{
                 await request('keys/'+key.id,'DELETE');setNotice('Key revoked.');

@@ -14,6 +14,7 @@ import { preflight,type Particle,quotePayout, type DemoConfig as Config } from '
 type Payload = {chainId:number; account:string; target:string; calldata:string; value:string};
 type Receipt = {id:string; amount:string};
 type RecordData = {
+  assignee?:string;due?:number;reviewReleaseAt?:string;
   id:string; agentId?:string; queuedAt?:string; queueError?:string; payload:Payload; digest:string; verdict:string|null; execution:string; createdAt:string;
   paymentStatus:string; providerStatus:string; auditStatus:string; reviewId:string|null;
   incoming:Receipt|null; outgoing:Receipt|null; knownFees:string; margin:string|null;
@@ -371,6 +372,9 @@ function ScanPage({config, reference,token}: {token?:string;config:Config|null;r
 }
 function OperatorPage({view,selector,wallet,token,logout,feeNetwork}: {feeNetwork:string;token:string;logout:()=>void;wallet:Wallet;view:'activity'|'treasury'|'agents'|'developers'|'policies';selector?:string}) {
   const registry=view==='policies'||view==='agents'||view==='developers';
+  const [filters,filter]=useState('');
+  const [cursor,setCursor]=useState<number[]>([]);
+  const [after,more]=useState<number|null>(null);
   const [activity,setActivity] = useState<RecordData[]>([]);
   const [policy,setPolicy] = useState<Policy|null>(null);
   const [loaded,setLoaded] = useState(false);
@@ -392,8 +396,8 @@ function OperatorPage({view,selector,wallet,token,logout,feeNetwork}: {feeNetwor
     setLoading(true);setError('');
     try {
       if (view === 'activity') {
-        const activity=await get<RecordData[]>('/operator/activity',token,request.signal);
-        if (!request.signal.aborted) setActivity(activity);
+        const page=await get<{items:RecordData[];next:number|null}>('/operator/history?'+filters+'&before='+(cursor.at(-1)??''),token,request.signal);
+        if (!request.signal.aborted){setActivity(page.items);more(page.next);}
       } else {
         const data=await get<{policy:Policy|null}>('/operator/treasury',token,request.signal);
         if (!request.signal.aborted) setPolicy(data.policy);
@@ -405,7 +409,7 @@ function OperatorPage({view,selector,wallet,token,logout,feeNetwork}: {feeNetwor
         void logout();
       } else setError(problem instanceof RequestError ? problem.message : 'Could not connect. Use Refresh to try again.');
     } finally {if (!request.signal.aborted) setLoading(false);}
-  },[token,view]);
+  },[token,view,filters,cursor]);
   useEffect(()=>{void refresh();return()=>requestRef.current?.abort();},[refresh]);
   useEffect(()=>{
     if (!policy?.pending.length) return;
@@ -435,10 +439,40 @@ function OperatorPage({view,selector,wallet,token,logout,feeNetwork}: {feeNetwor
     {token && loading && <Notice>{view==='activity'?'Looking up payment checks…':'Reading the payment rules on '+chainName+'…'}</Notice>}
     {token && loaded && view === 'activity' && <section className="panel timeline" aria-busy={loading}>
       <div className="panel-head"><div><h2>Recent checks</h2><p>Open a check to see the decision, next action and receipts. The last status tracks the supplier payment.</p><p>{activity.length} {activity.length === 1 ? 'check' : 'checks'}</p></div><Icon kind="activity" size={24}/></div>
-      {activity.length === 0 ? <div className="empty"><h3>No paid checks yet</h3><p>When a customer pays for a check, it appears here while Hedera confirms the fee.</p><a href="/dashboard/scan">Check a payment <Icon kind="arrow" size={16}/></a></div> :
+      <form className="history-filters" onSubmit={e=>{
+        e.preventDefault();
+        filter(new URLSearchParams(Array.from(new FormData(e.currentTarget),([k,v])=>[k,String(v)])).toString());
+        setCursor([]);
+      }}>
+        <label>Reference or recipient<input name="q" type="search"/></label><label>Agent ID<input name="agent"/></label>
+        <label>Status<select name="status"><option value="">All payments</option>{['unsubmitted','pending','awaiting review','executed','cancelled','reverted'].map(s=><option key={s}>{s}</option>)}</select></label>
+        <label>From (UTC)<input type="date" name="from"/></label><label>Through (UTC)<input type="date" name="to"/></label>
+        <button className="primary" disabled={loading}>Apply filters</button>
+      </form>
+      <div className="actions">
+        <button className="quiet" disabled={loading||!cursor.length} onClick={()=>setCursor(cursor.slice(0,-1))}>Newer</button>
+        <button className="quiet" disabled={loading||!after} onClick={()=>after&&setCursor([...cursor,after])}>Older</button>
+        <button className="quiet" disabled={!activity.length||loading} onClick={()=>{
+          const a=document.createElement('a');
+          a.href=URL.createObjectURL(new Blob([JSON.stringify(activity,null,2)],{type:'application/json'}));
+          a.download='payment-history.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+        }}>Export this page</button>
+      </div>
+      {activity.length === 0 && filters?<p>No checks match these filters.</p>:activity.length === 0 ? <div className="empty"><h3>No paid checks yet</h3><p>When a customer pays for a check, it appears here while Hedera confirms the fee.</p><a href="/dashboard/scan">Check a payment <Icon kind="arrow" size={16}/></a></div> :
         activity.map(scan=><details key={scan.id}>
           <summary><span><strong>{describe(scan.payload.calldata,selector)}</strong><small>{showDate(scan.createdAt)}</small>{scan.agentId&&<small>Agent {scan.agentId}</small>}</span>
             <span>{scan.incoming ? number(scan.incoming.amount)+' HBAR fee' : 'Waiting for check fee'}</span><Pill>{scan.verdict ?? 'pending'}</Pill><Pill>{scan.execution}</Pill><Icon kind="chevron" size={16}/></summary>
+          {scan.execution==='awaiting review'&&<form className="history-filters" onSubmit={async e=>{
+            e.preventDefault();
+            const assignee=new FormData(e.currentTarget).get('assignee');
+            try{
+              await responseJson(await fetch('/api/operator/reviews/'+scan.id+'/assign',{method:'POST',headers:{authorization:'Bearer '+token,'content-type':'application/json'},body:JSON.stringify({assignee})}));
+              void refresh();
+            }catch(e){setError((e as Error).message);}
+          }}>
+            <label>Member ID from Team<input name="assignee" required defaultValue={scan.assignee??''}/></label><button className="quiet">Assign follow-up</button>
+            {scan.due&&<strong>{scan.due<Date.now()?'Overdue since ':'Due '}{showDate(new Date(scan.due).toISOString())}</strong>}
+          </form>}
           <RecordDetails scan={scan}/><a href={'/dashboard/scan/'+scan.id}>Open the full result</a></details>)}
     </section>}
     {token && loaded && view === 'treasury' && (policy ?
@@ -486,9 +520,9 @@ function Workspace(){
   const route=location.pathname.split('/').filter(Boolean);
   const [section,reference]=route[0]==='dashboard'?route.slice(1):route;
   const [config,setConfig]=useState<Config|null>(null);
-  const wallet=useWallet(config?.chainId,section==='wallet');
+  const wallet=useWallet(config?.chainId,section==='wallet',config?.sandbox??true);
   const [error,setError]=useState(false);
-  const page:Page=section==='agents'||section==='policies'||section==='developers'||section==='treasury'||section==='scan'||section==='wallet'||section==='activity'?section:'overview';
+  const page:Page=section==='team'||section==='agents'||section==='policies'||section==='developers'||section==='treasury'||section==='scan'||section==='wallet'||section==='activity'?section:'overview';
   useEffect(()=>{
     document.title=(section==='demo'?'Demo':page[0].toUpperCase()+page.slice(1))+' | veto402';
     get<Config>('/config').then(setConfig).catch(()=>setError(true));
@@ -509,10 +543,10 @@ function Workspace(){
     </main></>;
   }
   if(!config)return <main role="status">{warning??'Loading network settings…'}</main>;
-  return <Dashboard wallet={wallet} page={page}>{({token,logout})=><>{warning}
+  return <Dashboard workspace={config.workspace} supplier={config.recipient} wallet={wallet} page={page}>{({token,logout})=><>{warning}
     {page!=='wallet'&&!wallet.network.testnet&&<Notice error>{config.chainName} mainnet · Treasury payments spend real ETH.</Notice>}
     {config&&config.network==='hedera:mainnet'&&<Notice error>Hedera Mainnet fees use real HBAR.</Notice>}
-    {page==='wallet'?<WalletPage key={wallet.network.id+wallet.address} wallet={wallet} treasury={config?.account}/>:page==='scan'?<ScanPage config={config} reference={reference} token={token}/>:
+    {page==='team'?null:page==='wallet'?<WalletPage key={wallet.network.id+wallet.address} wallet={wallet} treasury={config?.account}/>:page==='scan'?<ScanPage config={config} reference={reference} token={token}/>:
       page!=='overview'&&config?<OperatorPage feeNetwork={config.network} wallet={wallet} view={page} selector={config?.selector} token={token} logout={logout}/>:null}
   </>}</Dashboard>;
 }

@@ -10,9 +10,9 @@ function message(error:unknown) {
   if ((error as {code?:number})?.code===4001) return 'Request declined in your wallet.';
   return error instanceof Error ? error.message : 'Wallet request failed. Check your wallet and try again.';
 }
-export function useWallet(treasuryId=84532,personal=false){
+export function useWallet(treasuryId=84532,personal=false,sandbox=false){
   const [chosen,choose]=useState<number>();
-  const network=networkFor(personal&&chosen?chosen:treasuryId);
+  const network=networkFor(personal&&chosen&&(!sandbox||networkFor(chosen).testnet)?chosen:treasuryId);
   const {hex:chainId,explorer}=network;
   const [choices,setChoices]=useState<Choice[]>([]);
   const [selected,select]=useState<Choice>();
@@ -95,7 +95,7 @@ export function useWallet(treasuryId=84532,personal=false){
     {busy&&<p role="status">Continue in your wallet…</p>}
     {error&&<p className="notice error" role="alert">{error}</p>}
   </dialog>;
-  return {...account,provider,ready,open,modal,network,choose,treasuryId,label:account.address?short(account.address):'Connect wallet'};
+  return {...account,sandbox,provider,ready,open,modal,network,choose,treasuryId,label:account.address?short(account.address):'Connect wallet'};
 }
 export type Wallet=ReturnType<typeof useWallet>;
 
@@ -116,7 +116,10 @@ export function WalletPage({wallet,treasury}:{wallet:Wallet;treasury?:string|nul
   const [busy,setBusy]=useState(false);
   const [error,setError]=useState('');
   const [copy,setCopy]=useState('');
-  const [hash,setHash]=useState(()=>sessionStorage.getItem(storageKey)??'');
+  const [history,save]=useState<string[]>(()=>{
+    try{return JSON.parse(localStorage.getItem(storageKey)??'[]').filter((h:unknown)=>typeof h==='string'&&/^0x[0-9a-f]{64}$/i.test(h));}catch{return [];}
+  });
+  const [hash,setHash]=useState(()=>history[0]??sessionStorage.getItem(storageKey)??'');
   const [status,setStatus]=useState('');
   const funding=mode==='Fund treasury';
   const to=funding?treasury??'':recipient.trim();
@@ -163,7 +166,9 @@ export function WalletPage({wallet,treasury}:{wallet:Wallet;treasury?:string|nul
     setBusy(true);
     try{
       const result=await submit(provider,address,to,{value:'0x'+value.toString(16)},network.hex);
-      setStatus('Pending');setHash(result);sessionStorage.setItem(storageKey,result);
+      setStatus('Pending');setHash(result);
+      const updated=[result,...history].slice(0,25);save(updated);
+      try{localStorage.setItem(storageKey,JSON.stringify(updated));}catch{/* The submitted hash remains visible. */}
       setRecipient('');setAmount('');setReview(false);
     }catch(e){setError(message(e));setReview(false);}
     finally{setBusy(false);}
@@ -174,7 +179,7 @@ export function WalletPage({wallet,treasury}:{wallet:Wallet;treasury?:string|nul
     <div className="network-picker">
       <label>Wallet network
         <select disabled={busy} value={network.id} onChange={event=>wallet.choose(Number(event.target.value))}>
-          {[true,false].map(test=><optgroup key={String(test)} label={test?'Testnets':'Mainnets · real funds'}>
+          {(wallet.sandbox?[true]:[true,false]).map(test=><optgroup key={String(test)} label={test?'Testnets':'Mainnets · real funds'}>
             {networks.filter(n=>n.testnet===test).map(n=><option key={n.id} value={n.id}>{n.name} · {n.currency.symbol}</option>)}
           </optgroup>)}
         </select>
@@ -193,6 +198,10 @@ export function WalletPage({wallet,treasury}:{wallet:Wallet;treasury?:string|nul
             {ready&&<><button className="quiet" onClick={()=>refresh(n=>n+1)}>Refresh</button>
             <a className="quiet" target="_blank" rel="noreferrer" href={explorer+'/address/'+address}>History ↗</a></>}</div>
         </section>
+        {!!history.length&&<details className="panel"><summary>Transfers saved on this device</summary>
+          {history.map(h=><p key={h}><a href={explorer+'/tx/'+h} target="_blank" rel="noreferrer">{short(h)}</a></p>)}
+          <button className="quiet" onClick={()=>{localStorage.removeItem(storageKey);sessionStorage.removeItem(storageKey);save([]);setHash('')}}>Clear local history</button>
+        </details>}
         {hash&&<section className="panel" role="status"><h3>Last transfer · {ready?status:name}</h3>
           <p><a href={explorer+'/tx/'+hash} target="_blank" rel="noreferrer">View {short(hash)} on {name} explorer ↗</a></p></section>}
       </aside>

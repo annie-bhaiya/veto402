@@ -1,4 +1,5 @@
 export type DemoConfig = {
+  sandbox?:boolean;workspace?:string;
   chainId:number;chainName:string;network:'hedera:testnet'|'hedera:mainnet';
   account:string|null; target:string|null; deniedTarget:string|null; selector:string;
   sampleValue:string; cap:string|null; reviewAbove:string|null; acceptsPayments:boolean;
