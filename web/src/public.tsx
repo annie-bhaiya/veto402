@@ -1,5 +1,5 @@
-import {useState,type ReactNode} from 'react';
-import {ArrowRight,ArrowUpRight,BookOpen,Check,ChevronRight,Code2,Copy,Menu,ShieldCheck,X} from 'lucide-react';
+import {useEffect,useRef,useState,type ReactNode} from 'react';
+import {ArrowRight,ArrowUpRight,BookOpen,Check,CircleCheck,Clock,CircleSlash,ChevronRight,Code2,Copy,Menu,ShieldCheck,X} from 'lucide-react';
 
 export function Brand(){
   return <a className="wordmark" href="/" aria-label="veto402 home"><svg viewBox="0 0 44 40" aria-hidden="true">
@@ -8,13 +8,32 @@ export function Brand(){
 }
 export function PublicHeader(){
   const [open,toggle]=useState(false);
-  return <header className="public-header"><div className="wrap"><Brand/>
-    <div className={'public-links '+(open?'expanded':'')}>
+  const menu=useRef<HTMLButtonElement>(null);
+  const header=useRef<HTMLElement>(null);
+  useEffect(()=>{
+    if(!open)return;
+    function dismiss(e:Event){
+      if(!header.current?.contains(e.target as Node))toggle(false);
+    }
+    function escape(e:KeyboardEvent){
+      if(e.key==='Escape'){toggle(false);menu.current?.focus();}
+    }
+    document.addEventListener('pointerdown',dismiss);
+    document.addEventListener('focusin',dismiss);
+    document.addEventListener('keydown',escape);
+    return ()=>{
+      document.removeEventListener('pointerdown',dismiss);
+      document.removeEventListener('focusin',dismiss);
+      document.removeEventListener('keydown',escape);
+    };
+  },[open]);
+  return <header ref={header} className="public-header"><div className="wrap"><Brand/>
+    <div id="public-links" onClick={()=>toggle(false)} className={'public-links '+(open?'expanded':'')}>
       <a href="/#product">How it works</a><a href="/#developers">Developers</a>
       <a href="/docs">Docs</a><a href="/demo">Live demo <ArrowUpRight size={15}/></a>
     </div>
     <a className="solid" href="/dashboard">Dashboard <ArrowUpRight size={18}/></a>
-    <button aria-label="Navigation" aria-expanded={open} onClick={()=>toggle(!open)} className="mobile-menu">{open?<X/>:<Menu/>}</button>
+    <button ref={menu} aria-controls="public-links" aria-label="Navigation" aria-expanded={open} onClick={()=>{toggle(!open);if(!open)requestAnimationFrame(()=>header.current?.querySelector<HTMLElement>('.public-links a')?.focus());}} className="mobile-menu">{open?<X/>:<Menu/>}</button>
   </div></header>;
 }
 export function Art(){
@@ -52,6 +71,7 @@ const examples=[
 ];
 export function Landing(){
   const [example,set]=useState(0);
+  const Verdict=[CircleCheck,Clock,CircleSlash][example];
   return <div className="public"><PublicHeader/>
     <main className="landing">
       <section className="hero wrap">
@@ -67,8 +87,8 @@ export function Landing(){
         <p>Try a sample supplier payment. This example allows up to 0.005 ETH automatically and requires review up to 0.01 ETH.</p>
         <a href="/demo">Open the walkthrough <ArrowRight size={18}/></a></div>
         <div className="decision"><small>Example payment · Base Sepolia</small>
-          <div className="choices">{examples.map((entry,i)=><button key={entry[0]} aria-pressed={example===i} onClick={()=>set(i)}>{entry[1]}</button>)}</div>
-          <div aria-live="polite"><h3>{examples[example][0]}</h3><p>{examples[example][2]}</p></div>
+          <div className="choices" data-choice={example}>{examples.map((entry,i)=><button key={entry[0]} aria-pressed={example===i} onClick={()=>set(i)}>{entry[1]}</button>)}</div>
+          <div aria-live="polite"><div className="outcome" key={example}><h3><Verdict aria-hidden="true"/>{examples[example][0]}</h3><p>{examples[example][2]}</p></div></div>
         </div>
       </section>
       <section id="developers"><div className="split wrap"><div><h2>Connect your agent.</h2><p>Read the policy from your backend with our Node.js SDK, or connect an MCP client to check a payment without spending HBAR.</p>
@@ -79,8 +99,19 @@ export function Landing(){
 
 const topics=[['access','Dashboard access'],['quickstart','Quickstart'],['credentials','Keys & credentials'],['wallet','Wallet & networks'],['policies','Payment policies'],['preflight','Free preflight'],['paid','Paid checks'],['submit','Execution & review'],['mcp','MCP server'],['api','API reference']];
 export function Docs(){
+  const [active,setActive]=useState('');
+  useEffect(()=>{
+    const sections=topics.map(([id])=>document.getElementById(id));
+    function update(){
+      const current=sections.filter(section=>section&&section.getBoundingClientRect().top<=100).pop();
+      setActive(current?.id??'');
+    }
+    update();
+    window.addEventListener('scroll',update,{passive:true});
+    return ()=>window.removeEventListener('scroll',update);
+  },[]);
   return <div className="public"><PublicHeader/><main className="wrap docs">
-    <aside><h3>Documentation</h3>{topics.map(([id,title])=><a key={id} href={'#'+id}>{title}<ChevronRight size={15}/></a>)}</aside>
+    <aside><h3>Documentation</h3>{topics.map(([id,title])=><a key={id} aria-current={active===id?'location':undefined} href={'#'+id}>{title}<ChevronRight size={15}/></a>)}</aside>
     <article><h1>Developer docs</h1><p>Connect an AI agent to a governed ETH treasury. Start with a free simulation, then add paid checks and optional execution.</p>
       <Topic id="access">
         <p>Exploring? <a href="/demo">Try the walkthrough</a> with example funds. To manage a treasury, <a href="/dashboard">create an account</a>, confirm your email, then sign in and enter the operator code once.</p>

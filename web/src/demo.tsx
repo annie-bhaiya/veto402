@@ -1,3 +1,4 @@
+import { Check } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { preflight, verifyPayout, type DemoConfig, type Particle, type PayoutProof } from './demo-api';
 import { JudgeView } from './judge';
@@ -112,7 +113,7 @@ function OnChainDemo({recording}: {recording:DemoConfig['recording']}) {
 
 function MoneyLine({sender,receiver,amount,status}: {sender:string;receiver:string;amount:string;status:string}) {
   return <li data-status={status}><div><strong>{sender}</strong><Arrow/><strong>{receiver}</strong></div>
-    <p><span>{amount}</span><span>{status}</span></p></li>;
+    <p><span key={amount}>{amount}</span><span key={status}>{status}</span></p></li>;
 }
 
 function TestnetRules({config,scenario}: {config:DemoConfig|null;scenario:Scenario}) {
@@ -180,6 +181,7 @@ function Walkthrough({config}: {config:DemoConfig|null}) {
   useEffect(()=>{if(review==='ready') reviewButton.current?.focus();},[review]);
 
   function select(next:Scenario) {
+    setReview('pending');
     setScenario(next);
     history.replaceState(null,'','/demo?scenario='+next);
   }
@@ -191,20 +193,22 @@ function Walkthrough({config}: {config:DemoConfig|null}) {
   return <div className="vendor-demo">
     <header className="workflow-heading">
       <div><h1>From bill to payment</h1><p>See how a team checks a supplier’s bill, what the check costs, and when money leaves the team’s account.</p></div>
-      <div className="recording-entry"><p className="workflow-sample">Interactive example · No money is sent</p>
-        <a className="primary" href="/demo?view=judge">Compare both on-chain outcomes <Arrow/></a>
-        <a className="quiet" href="/demo?view=on-chain">Show on-chain receipts <Arrow/></a></div>
+      <p className="workflow-sample">Interactive example · No money is sent</p>
     </header>
 
     <ol className="workflow-chart" aria-label="Payment steps">
       {steps.map((label,index)=><li key={label} data-state={index===step?'active':index<step?'completed':'future'}
         aria-current={index===step?'step':undefined}>
-        <span className="workflow-node">{index+1}</span><strong>{label}</strong>
+        {index<step?
+          <button aria-label={'Return to '+label} onClick={()=>setStep(index)}>
+            <span className="workflow-node"><Check size={16} aria-hidden="true"/></span><strong>{label}</strong>
+          </button>:
+          <><span className="workflow-node">{index+1}</span><strong>{label}</strong></>}
       </li>)}
     </ol>
 
     <div className="workflow-layout">
-      <section className="workflow-stage" aria-labelledby="workflow-stage-title">
+      <section key={step} className="workflow-stage" aria-labelledby="workflow-stage-title">
         <h2 id="workflow-stage-title" tabIndex={-1} ref={titleRef}>{titles[step]}</h2>
         {step===0&&<>
           <p>A team rents servers. When its hosting supplier sends a bill, the team uses veto402 to check it before paying. Choose a bill to follow.</p>
@@ -249,7 +253,7 @@ function Walkthrough({config}: {config:DemoConfig|null}) {
           <TestnetRules config={config} scenario={scenario}/>
         </>}
         {step===4&&<>
-          <p className="workflow-result" role="status"><strong>{blocked?'Payment blocked':'Supplier paid'}</strong>
+          <p data-proof={blocked?"rejected":"allowed"} className="workflow-result" role="status"><strong>{blocked?'Payment blocked':'Supplier paid'}</strong>
             <span>{blocked?'The treasury kept the full bill amount.':'The approved hosting supplier received '+bill.amount+'.'}</span></p>
           <dl className="workflow-accounting">
             <div><dt>Supplier payment from the treasury</dt><dd>{blocked?'0 ETH':bill.amount}</dd></div>
@@ -277,7 +281,7 @@ function Walkthrough({config}: {config:DemoConfig|null}) {
           <MoneyLine sender="veto402 broker" receiver="Data provider" amount={sample.provider+' HBAR'} status={workDone?'Paid':'Upcoming'}/>
           <MoneyLine sender="veto402 broker" receiver="Hedera network" amount={sample.network+' HBAR'} status={workDone?'Paid':'Upcoming'}/>
         </ol>
-        <div className="workflow-margin"><span>veto402 keeps</span><strong>{workDone?sample.profit+' HBAR':'Pending'}</strong></div>
+        <div className="workflow-margin"><span>veto402 keeps</span><strong key={String(workDone)}>{workDone?sample.profit+' HBAR':'Pending'}</strong></div>
         <h3>The supplier’s bill <span>ETH</span></h3>
         <ol><MoneyLine sender="Team’s treasury" receiver={blocked?'Unfamiliar address':'Hosting supplier'}
           amount={payoutDone&&blocked?'0 ETH':bill.amount} status={payoutDone?(blocked?'Blocked':'Paid'):
@@ -286,6 +290,10 @@ function Walkthrough({config}: {config:DemoConfig|null}) {
           <p>The team’s fee account holds HBAR for checking bills. Its treasury holds ETH for paying suppliers. veto402 and the hosting supplier each receive money in their own account.</p>
         </details>
       </aside>
+    </div>
+    <div className="demo-links">
+        <a className="quiet" href="/demo?view=judge">Compare both on-chain outcomes <Arrow/></a>
+        <a className="quiet" href="/demo?view=on-chain">Show on-chain receipts <Arrow/></a>
     </div>
   </div>;
 }
