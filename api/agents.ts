@@ -124,6 +124,10 @@ export function installAgents(app:Express,store:ScanStore,config:Settings,operat
     }
     const {settings,error}=policyCheck(store,config,res.locals.agent.id,parsed.data);
     if(error){res.json({route:'blocked',simulation:'skipped',checks:[{label:'Agent policy',status:'blocked',detail:error}]});return;}
+    if(process.env.VETO_FIXTURES==='true'){
+      const route=BigInt(parsed.data.value)>BigInt(settings.reviewAbove??'0')?'review':'automatic';
+      res.json({route,simulation:'skipped',checks:[{label:'Example policy',status:'passed',detail:'Fixture only. No chain request or authorization.'}]});return;
+    }
     res.json(await particlePreflight(settings,parsed.data));
   };
   app.post('/developer/preflight',developer,preflight);

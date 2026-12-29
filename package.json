@@ -18,7 +18,11 @@
     "deploy": "node --env-file-if-exists=.env dist/scripts/deploy.js",
     "treasury": "node --env-file-if-exists=.env dist/scripts/treasury.js",
     "hedera": "node --env-file-if-exists=.env dist/scripts/hedera.js",
-    "verify": "node --env-file-if-exists=.env dist/scripts/verify.js"
+    "verify": "node --env-file-if-exists=.env dist/scripts/verify.js",
+    "sandbox": "npm run build && node scripts/sandbox.mjs",
+    "dev:api": "npm run build:api && node scripts/local-dashboard.mjs --vite",
+    "test:browser": "node scripts/browser-check.mjs",
+    "test:release": "node scripts/release-check.mjs"
   },
   "repository": {
     "type": "git",

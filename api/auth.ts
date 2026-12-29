@@ -25,6 +25,13 @@ export function installAuth(app:Express,store:ScanStore,operator:string|undefine
   const {db}=store;
   db.exec('CREATE TABLE IF NOT EXISTS operator_links (user_id TEXT PRIMARY KEY, proof TEXT NOT NULL)');
   const proof=(id:string)=>createHmac('sha256',operator!).update(url+'|'+id).digest('hex');
+  // Preserve a single existing local operator only after validating their existing proof.
+  if(process.env.VETO_LOCAL_PREVIEW==='1'&&!production&&operator){
+    const previous=db.prepare('SELECT * FROM operator_links LIMIT 2').all();
+    if(previous.length===1&&matches(String(previous[0].proof),proof(String(previous[0].user_id)))){
+      db.prepare("INSERT OR IGNORE INTO members SELECT ?,'owner',? WHERE NOT EXISTS(SELECT 1 FROM members)").run(previous[0].user_id,new Date().toISOString());
+    }
+  }
   async function identify(header:string){
     if(!operator||!header.startsWith('Bearer '))return null;
     const id=await verify(header.slice(7));

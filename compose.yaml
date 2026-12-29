@@ -7,6 +7,18 @@ services:
       target: runtime
     init: true
     environment:
+      VETO_WORKSPACE: ${VETO_WORKSPACE:-local}
+      VETO_BUILD_ID: ${VETO_BUILD_ID:-development}
+      VETO_STAGE: ${VETO_STAGE:-development}
+      VETO_OWNER_ID: ${VETO_OWNER_ID:-}
+      VETO_MFA: ${VETO_MFA:-false}
+      VETO_SANDBOX: ${VETO_SANDBOX:-false}
+      VETO_PAUSE_FEES: ${VETO_PAUSE_FEES:-false}
+      VETO_PAUSE_SIGNING: ${VETO_PAUSE_SIGNING:-false}
+      VETO_PAUSE_BROADCAST: ${VETO_PAUSE_BROADCAST:-false}
+      VETO_WORKSPACE_DAILY_WEI: ${VETO_WORKSPACE_DAILY_WEI:-}
+      SUPABASE_URL: ${SUPABASE_URL:-}
+      SUPABASE_PUBLISHABLE_KEY: ${SUPABASE_PUBLISHABLE_KEY:-}
       PORT: "8080"
       STATE_PATH: /data/veto.sqlite
       BROKER_HEDERA_ACCOUNT: ${BROKER_HEDERA_ACCOUNT:-}
@@ -48,6 +60,8 @@ services:
     stop_grace_period: 30s
 
   web:
+    environment:
+      SUPABASE_URL: ${SUPABASE_URL:-https://nhsasemkkdgygwiejlye.supabase.co}
     build:
       context: .
       dockerfile: Dockerfile.web
@@ -61,6 +75,45 @@ services:
       interval: 8s
       timeout: 4s
       retries: 6
+
+  worker:
+    profiles: ["worker"]
+    build:
+      context: .
+      dockerfile: Dockerfile.api
+      target: runtime
+    command: ["node", "dist/scripts/treasury.js", "worker"]
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 60s
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      STATE_PATH: /data/veto.sqlite
+      VETO_WORKSPACE: ${VETO_WORKSPACE:-local}
+      VETO_CHAIN_ID: ${VETO_CHAIN_ID:-84532}
+      VETO_HEDERA_NETWORK: ${VETO_HEDERA_NETWORK:-testnet}
+      VETO_SANDBOX: ${VETO_SANDBOX:-false}
+      VETO_PAUSE_SIGNING: ${VETO_PAUSE_SIGNING:-false}
+      VETO_PAUSE_BROADCAST: ${VETO_PAUSE_BROADCAST:-false}
+      VETO_WORKSPACE_DAILY_WEI: ${VETO_WORKSPACE_DAILY_WEI:-}
+      BASE_SEPOLIA_RPC_URL: ${BASE_SEPOLIA_RPC_URL:-}
+      EVM_RPC_URL: ${EVM_RPC_URL:-}
+      TREASURY_ACCOUNT: ${TREASURY_ACCOUNT:-}
+      TREASURY_AGENT: ${TREASURY_AGENT:-}
+      TREASURY_SUBMITTER: ${TREASURY_SUBMITTER:-}
+      TREASURY_TARGET: ${TREASURY_TARGET:-}
+      TREASURY_RECIPIENT: ${TREASURY_RECIPIENT:-}
+      TREASURY_CAP_WEI: ${TREASURY_CAP_WEI:-}
+      TREASURY_REVIEW_ABOVE_WEI: ${TREASURY_REVIEW_ABOVE_WEI:-}
+      HCS_TOPIC_ID: ${HCS_TOPIC_ID:-}
+      CLEARANCE_KEY_FILE: /run/worker/clearance
+      EVM_AGENT_KEY_FILE: /run/worker/agent
+      EVM_SUBMITTER_KEY_FILE: /run/worker/submitter
+    volumes:
+      - state:/data
+      - ${WORKER_SECRET_DIR:-./secrets/worker}:/run/worker:ro
 
   tools:
     profiles: ["tools"]

@@ -1,3 +1,4 @@
+import {demoDeployment} from './demo-deployment.js';
 import {selected} from './networks.js';
 import { readFileSync } from 'node:fs';
 import { z } from 'zod';
@@ -36,6 +37,10 @@ export function settings() {
     owner: optional('TREASURY_REVIEWER'), deniedTarget: optional('TREASURY_DENIED_TARGET'),
     rpc: selected.rpc,
   });
+  if(process.env.VETO_FIXTURES==='true'){
+    if(process.env.VETO_SANDBOX!=='true'||selected.profile!=='84532/testnet'||raw.broker||raw.rpc)throw Error('Fixtures require an isolated sandbox');
+    Object.assign(raw,{treasury:demoDeployment.account,target:demoDeployment.target,recipient:demoDeployment.recipient,cap:'10000',reviewAbove:'5000'});
+  }
   if (raw.providerUrl && new URL(raw.providerUrl).protocol !== 'https:') throw new Error('PROVIDER_URL must use HTTPS');
   if (raw.providerPayTo && raw.providerPayTo === raw.broker) throw new Error('Provider and broker must be distinct');
   if (raw.cap && raw.reviewAbove && BigInt(raw.reviewAbove) > BigInt(raw.cap)) throw new Error('Review threshold exceeds cap');

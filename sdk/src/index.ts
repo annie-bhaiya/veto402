@@ -14,7 +14,7 @@ export type Scan={network:FeeNetwork;digest:string;queuedAt:string|null;queueErr
   result:{reasons:string[];simulation:string;action:string}|null;links:Record<string,string|null>};
 export type Payer={account:string;privateKey:string;broker:string;maxTinybars:string};
 export class VetoError extends Error{
-  constructor(message:string,readonly status:number,readonly scanId?:string){super(message);this.name='VetoError';}
+  constructor(message:string,readonly status:number,readonly scanId?:string,readonly requestId?:string,readonly retryAfter?:string){super(message);this.name='VetoError';}
 }
 
 /** Server-side client. The base URL includes /api when using the dashboard proxy. */
@@ -41,15 +41,15 @@ export class Veto402 {
     this.#key=options.apiKey;
     if(options.payer)this.#payer={...options.payer};
   }
-  async #request<T>(path:string,body?:Payout|{digest:string},key?:string,transport:typeof fetch=fetch,timeout=35000):Promise<T>{
+  async #request<T>(path:string,body?:Payout|{digest:string},key?:string,transport:typeof fetch=fetch,timeout=35000,signal?:AbortSignal):Promise<T>{
     const response=await transport(this.#url+path,{
-      method:body?'POST':'GET',redirect:'error',signal:AbortSignal.timeout(timeout),
+      method:body?'POST':'GET',redirect:'error',signal:signal?AbortSignal.any([signal,AbortSignal.timeout(timeout)]):AbortSignal.timeout(timeout),
       headers:{authorization:'Bearer '+this.#key,accept:'application/json',
         ...(body?{'content-type':'application/json'}:{}),...(key?{'idempotency-key':key}:{})},
       body:body?JSON.stringify(body):undefined,
     });
     const data=await response.json().catch(()=>null);
-    if(!response.ok||!data)throw new VetoError(data?.error??data?.status??'Unexpected veto402 response',response.status,data?.scanId);
+    if(!response.ok||!data)throw new VetoError(data?.error??data?.status??'Unexpected veto402 response',response.status,data?.scanId,response.headers.get('x-request-id')??undefined,response.headers.get('retry-after')??undefined);
     return data as T;
   }
   async me(){
@@ -80,16 +80,16 @@ export class Veto402 {
     await this.me();
     return this.#request<Scan>('/developer/executions/'+id,{digest});
   }
-  getScan(id:string,timeout=35000){
+  getScan(id:string,timeout=35000,signal?:AbortSignal){
     if(!/^[\w-]{32}$/.test(id))throw Error('Invalid scan reference.');
-    return this.#request<Scan>('/scans/'+id,undefined,undefined,fetch,timeout);
+    return this.#request<Scan>('/scans/'+id,undefined,undefined,fetch,timeout,signal);
   }
-  async waitForVerdict(id:string,timeoutMs=60000){
+  async waitForVerdict(id:string,timeoutMs=60000,signal?:AbortSignal){
     const end=Date.now()+timeoutMs;
     while(Date.now()<end){
-      const scan=await this.getScan(id,Math.max(1,end-Date.now()));
+      const scan=await this.getScan(id,Math.max(1,end-Date.now()),signal);
       if(scan.verdict)return scan;
-      await delay(Math.min(1500,Math.max(0,end-Date.now())));
+      await delay(Math.min(1500,Math.max(0,end-Date.now())),undefined,{signal});
     }
     throw new VetoError('Verdict pending. Resume polling with the scan ID.',408,id);
   }

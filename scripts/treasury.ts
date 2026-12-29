@@ -13,6 +13,7 @@ import { explorer, getClient, metaData, wallet, type Signer } from './chain.js';
 
 const config = settings();
 const [command, arg, supplied] = process.argv.slice(2);
+if(command!=='worker'&&(paused('signing')||paused('broadcast')))throw Error('Treasury actions paused');
 const client = getClient();
 const rpc = requiredRpc();
 const treasury = address.parse(required('TREASURY_ACCOUNT'));
