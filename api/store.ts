@@ -71,6 +71,8 @@ export class ScanStore {
         id TEXT PRIMARY KEY, request_key TEXT UNIQUE NOT NULL, digest TEXT NOT NULL,
         incoming_candidate TEXT UNIQUE, body TEXT NOT NULL
       );
+      CREATE INDEX IF NOT EXISTS unsettled_scans ON scans(id)
+        WHERE json_type(body, '$.economicsAudit.fees') IS NULL;
       CREATE UNIQUE INDEX IF NOT EXISTS one_pending_execution ON scans ((1))
         WHERE json_extract(body, '$.execution') = 'pending';`);
   }
@@ -95,7 +97,7 @@ export class ScanStore {
   batch(kind:'economics'|'review',now=Date.now()){
     const condition=kind==='economics'?"json_type(body,'$.economicsAudit.fees') IS NULL":"json_extract(body,'$.execution')='awaiting review'";
     return this.db.prepare("SELECT body FROM scans LEFT JOIN retries ON retries.scan=scans.id AND retries.kind=? WHERE "+condition+
-      " AND (retries.kind IS NULL OR retries.kind='review' OR retries.attempts<12) AND coalesce(retries.due,0)<=? ORDER BY coalesce(retries.due,0),scans.rowid LIMIT 12").all(kind,now).map(row=>parse(row.body));
+      " AND (retries.kind IS NULL OR retries.kind='review' OR retries.attempts<12) AND coalesce(retries.due,0)<=? ORDER BY coalesce(retries.due,CAST(unixepoch(json_extract(body,'$.createdAt')) AS INTEGER)*1000),scans.rowid LIMIT 12").all(kind,now).map(row=>parse(row.body));
   }
   reschedule(scan:Scan,kind:'economics'|'review'){
     const current=this.get(scan.id)!;

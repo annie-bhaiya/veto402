@@ -58,7 +58,8 @@ export function buildApp(config: Settings, store: ScanStore,verify=verifySession
       .onAfterSettle(async ({result, requirements}) => {
         const id = session.getStore()?.id;
         if (!id || !result.success || !result.transaction) return;
-        store.change(id, scan => ({...scan, incoming:{
+        // A mirror lookup can finish before the facilitator callback. Keep its verified fees.
+        store.change(id, scan => scan.incoming?.fees !== undefined ? null : ({...scan, incoming:{
           id:result.transaction, amount:requirements.amount, payer:result.payer || undefined, payTo:requirements.payTo,
         }}));
         void broker.run(id);
@@ -143,7 +144,7 @@ export function buildApp(config: Settings, store: ScanStore,verify=verifySession
         res.status(409).json({error:'This idempotency key is bound to another transaction'});
         return;
       }
-      if(!store.db.prepare("SELECT 1 FROM retries WHERE scan=? AND kind='economics'").get(existing.id))void broker.run(existing.id);
+      if(existing.economicsAudit?.fees===undefined && !store.db.prepare("SELECT 1 FROM retries WHERE scan=? AND kind='economics'").get(existing.id))void broker.run(existing.id);
       res.status(existing.result ? 200 : 202).json(view(config, existing));
       return;
     }
