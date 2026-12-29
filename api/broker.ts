@@ -53,12 +53,13 @@ export function createBroker(config: Settings, store: ScanStore, dependencies = 
   const processing = new Map<string, Promise<void>>();
   async function run(id: string) {
     let scan = store.get(id);
-    if (!scan?.incomingCandidate) return;
+    if (!scan?.incomingCandidate || scan.economicsAudit?.fees !== undefined || paused('fees')) return;
     if (scan.incoming?.fees === undefined) {
       const confirmed = await dependencies.reconcileTransfer(config, scan.incomingCandidate, scan.incoming?.id, scan.incoming?.payer);
       if (!confirmed || confirmed.payer === config.broker) return;
       scan = store.change(id, row => ({...row, incoming:confirmed}))!;
     }
+    if (paused('fees')) return;
     if (scan.providerState === 'idle') {
       const claimed = store.change(id, row => row.providerState === 'idle' ? {...row, providerState:'started'} : null);
       if (!claimed) return;
@@ -83,6 +84,7 @@ export function createBroker(config: Settings, store: ScanStore, dependencies = 
       if (result.verdict !== 'blocked' && config.clearanceKey) result.clearance = signClearance(config.clearanceKey, result);
       scan = store.change(id, row => ({...row, result, providerState:'done'}))!;
     }
+    if (paused('fees')) return;
     if (!scan.audit) {
       const prior = scan.auditCandidate ? await dependencies.recoverHcs(config, scan.auditCandidate) : null;
       const entry = prior ?? await dependencies.publishHcs(config, {...baseAudit(scan), event:'scan'}, (candidate, signed) =>
@@ -94,7 +96,7 @@ export function createBroker(config: Settings, store: ScanStore, dependencies = 
       const entry = await dependencies.recoverHcs(config, scan.audit.id);
       if (entry) scan = store.change(id, row => ({...row, audit:entry}))!;
     }
-    if (scan.audit?.fees !== undefined && scan.incoming?.fees !== undefined && !scan.economicsAudit &&
+    if (!paused('fees') && scan.audit?.fees !== undefined && scan.incoming?.fees !== undefined && !scan.economicsAudit &&
       (scan.outgoing?.fees !== undefined || !scan.outgoingCandidate)) {
       const knownFees = BigInt(scan.audit.fees) + BigInt(scan.incoming.fees) + BigInt(scan.outgoing?.fees ?? '0');
       const margin = BigInt(scan.incoming.amount) - BigInt(scan.outgoing?.amount ?? '0') - knownFees;
