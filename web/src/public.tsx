@@ -12,6 +12,7 @@ export function PublicHeader(){
   const header=useRef<HTMLElement>(null);
   useEffect(()=>{
     if(!open)return;
+    header.current?.querySelector<HTMLElement>('.public-links a')?.focus();
     function dismiss(e:Event){
       if(!header.current?.contains(e.target as Node))toggle(false);
     }
@@ -33,7 +34,7 @@ export function PublicHeader(){
       <a href="/docs">Docs</a><a href="/demo">Live demo <ArrowUpRight size={15}/></a>
     </div>
     <a className="solid" href="/dashboard">Dashboard <ArrowUpRight size={18}/></a>
-    <button ref={menu} aria-controls="public-links" aria-label="Navigation" aria-expanded={open} onClick={()=>{toggle(!open);if(!open)requestAnimationFrame(()=>header.current?.querySelector<HTMLElement>('.public-links a')?.focus());}} className="mobile-menu">{open?<X/>:<Menu/>}</button>
+    <button ref={menu} aria-controls="public-links" aria-label="Navigation" aria-expanded={open} onClick={()=>toggle(!open)} className="mobile-menu">{open?<X/>:<Menu/>}</button>
   </div></header>;
 }
 export function Art(){
