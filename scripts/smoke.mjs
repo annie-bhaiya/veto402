@@ -9,6 +9,8 @@ async function get(path){
   return response.json();
 }
 for(const path of ['/','/docs','/dashboard','/dashboard/team','/dashboard/activity','/demo','/api/ready','/api/health'])await get(path);
+const contract=await fetch(new URL('/openapi.json',origin),{signal:AbortSignal.timeout(10000)}).then(r=>r.json());
+assert.ok(contract.paths['/developer/preflight']?.post);
 const auth=await get('/api/auth/config');
 assert.ok(auth.url&&auth.publishableKey);
 const config=await get('/api/config');

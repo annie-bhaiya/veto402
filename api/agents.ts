@@ -97,6 +97,7 @@ export function installAgents(app:Express,store:ScanStore,config:Settings,operat
       feeBudget:z.string().regex(/^[1-9][0-9]{0,18}$/).optional(),days:z.number().int().min(1).max(365).default(90)}).safeParse(req.body);
     if(!input.success){res.status(400).json({error:'Enter a key label of 1 to 64 printable characters.'});return;}
     const scopes=[...new Set(['read',...input.data.scopes])].join(',');
+    if(scopes.includes('execute')&&!scopes.includes('buy')){res.status(400).json({error:'Execution requires the key that purchased the check.'});return;}
     if((scopes.includes('buy')||scopes.includes('execute'))&&!['owner','admin'].includes(res.locals.user.role)){
       res.status(403).json({error:'An administrator must issue paid or execution credentials.'});return;
     }

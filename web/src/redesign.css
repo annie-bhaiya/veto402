@@ -287,3 +287,8 @@ input,textarea{border-color:#aaa5ad;caret-color:var(--ink)}
 .history-filters label{min-width:0}
 .key-options input[type=checkbox]{width:1rem;min-height:1rem}
 @media(max-width:600px){.history-filters label,.history-filters input,.history-filters select{width:100%}}
+
+.team label{display:grid;gap:.4rem}
+.team select,.team form button{min-height:46px}
+.team select{padding-block:.5rem}
+.team .member code{display:block;margin-top:.35rem}

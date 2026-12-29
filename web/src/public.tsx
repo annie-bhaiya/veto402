@@ -118,7 +118,7 @@ export function Docs(){
         <p>Exploring? <a href="/demo">Try the walkthrough</a> with example funds. To manage a treasury, <a href="/dashboard">create an account</a>, confirm your email, then sign in and enter your invitation code.</p>
         <h3>How do I join a workspace?</h3>
         <p>Ask the owner for a single-use invitation. Enter it after confirming your email and signing in. Codes expire in 24 hours. Keep them private.</p>
-        <p>Owners invite and remove members. Administrators manage policy and paid keys. Developers manage agents and simulation keys. Operators can simulate and assign follow-ups. Approvers can coordinate reviews. Auditors can read administrative history. Only the authorized treasury wallet can sign a decision.</p>
+        <p>Owners invite and remove members. Administrators manage policy and paid keys. Developers manage agents and simulation keys. Operators can simulate and assign follow-ups. Approvers can coordinate reviews. Auditors can read administrative history. Only owners and approvers may initiate a dashboard review. The authorized treasury wallet signs the decision.</p>
         <p><strong>Local preview.</strong> Run <code>npm run dashboard:local</code> in the repository. Open <code>data/local-operator.txt</code> there and copy the single line. For Windows PowerShell, run this from the project folder to copy it without printing it.</p>
         <Code>{'Get-Content -Raw data/local-operator.txt | Set-Clipboard'}</Code>
         <p><strong>Self-hosted.</strong> Use the value of <code>OPERATOR_TOKEN</code> or the contents of the file referenced by <code>OPERATOR_TOKEN_FILE</code>. If neither exists, the administrator must configure a random secret of at least 32 bytes and restart the API.</p>

@@ -6,6 +6,7 @@ import {buildApp} from '../api/app.js';
 import {ScanStore} from '../api/store.js';
 import {settings} from '../api/config.js';
 import {payloadSchema,relaySelector,transactionDigest} from '../api/model.js';
+import {Veto402} from '../sdk/src/index.js';
 import {confirmReceipt} from '../api/execution.js';
 import {policyFor} from '../api/policy.js';
 
@@ -174,4 +175,18 @@ test('a limit increase needs a distinct administrator and the exact proposal',as
   assert.equal((await approve('second','30000')).status,409);
   assert.equal((await approve('second')).status,200);
   assert.equal(policyFor(f.store,f.config,agent.id).daily,'20000');
+});
+
+test('SDK polling cancels locally and leaves the original scan available',async t=>{
+  const f=await fixture();t.after(f.close);
+  const agent=await (await f.admin('agents',{name:'Polling'})).json();
+  const response=await f.admin('agents/'+agent.id+'/keys',{name:'Read'});
+  const {secret}=await response.json();
+  const sdk=new Veto402({apiKey:secret,baseUrl:new URL(response.url).origin});
+  const row=f.store.reserve('request',transactionDigest(payload),payload,'payment',agent.id)!;
+  const controller=new AbortController();
+  const waiting=sdk.waitForVerdict(row.id,60000,controller.signal);
+  controller.abort();
+  await assert.rejects(waiting,{name:'AbortError'});
+  assert.equal((await sdk.getScan(row.id)).id,row.id);
 });

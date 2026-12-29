@@ -38,7 +38,7 @@ export function Team({token}:{token:string}){
       <button className="quiet" disabled={busy} onClick={()=>run()}>Refresh</button></header>
     {error&&<p className="notice error" role="alert">{error}</p>}
     {data?.role==='owner'&&<section className="panel"><h2>Invite a member</h2>
-      <p>Send one private invitation to a verified account holder. It expires in 24 hours. <a href="/docs#access">Compare roles</a></p>
+      <p>Send this single-use code privately. Any verified user with the code can accept it within 24 hours. <a href="/docs#access">Compare roles</a></p>
       <form onSubmit={submit}><label>Workspace role<select name="role" defaultValue="auditor">{roles.map(role=><option key={role}>{role}</option>)}</select></label>
       <button className="primary" disabled={busy}>Create invitation</button></form>
       {invite&&<div className="notice" role="status">Copy this code now. It will only appear once. <code>{invite}</code></div>}
