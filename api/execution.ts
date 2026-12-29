@@ -21,13 +21,26 @@ export function recordExecutionReceipt(store: ScanStore, scan: Scan, receipt: Tr
     ...row,execution,reviewId,executionRaw:null,reviewSearchBlock:receipt.blockNumber.toString(),
   } : row);
 }
+export async function confirmReceipt(client:ReturnType<typeof chainClient>,store:ScanStore,scan:Scan,receipt:TransactionReceipt){
+  if(receipt.transactionHash!==scan.executionHash)return null;
+  if(receipt.blockHash!==scan.includedHash)store.change(scan.id,row=>row.execution==='pending'?{...row,includedHash:receipt.blockHash,includedBlock:receipt.blockNumber.toString()}:null);
+  const finalized=await client.getBlock({blockTag:'finalized'});
+  if(finalized.number<receipt.blockNumber)return null;
+  const block=await client.getBlock({blockNumber:receipt.blockNumber});
+  if(block.hash!==receipt.blockHash)return null;
+  return recordExecutionReceipt(store,scan,receipt);
+}
 export async function reconcileExecution(config: Settings, store: ScanStore, scan: Scan) {
   if (scan.payload.chainId!==selected.info.id || !config.rpc || !scan.executionHash || scan.payload.account !== config.treasury) return;
   const client = chainClient(config.rpc);
   await assertChain(client);
   if (scan.execution === 'pending') {
     const receipt = await client.getTransactionReceipt({hash:scan.executionHash}).catch(()=>null);
-    if (receipt) recordExecutionReceipt(store,scan,receipt);
+    if(receipt)await confirmReceipt(client,store,scan,receipt);
+    else if(scan.includedHash){
+      const block=await client.getBlock({blockNumber:BigInt(scan.includedBlock!)});
+      if(block.hash!==scan.includedHash)store.change(scan.id,row=>row.execution==='pending'?{...row,includedHash:undefined,includedBlock:undefined}:null);
+    }
     return;
   }
   if (!scan.reviewId || scan.execution !== 'awaiting review') return;
@@ -36,7 +49,7 @@ export async function reconcileExecution(config: Settings, store: ScanStore, sca
       functionName:'getTransaction',args:[BigInt(scan.reviewId)]}) as {releaseTime:bigint};
     if (item.releaseTime > 0n) store.change(scan.id,row=>({...row,reviewReleaseAt:item.releaseTime.toString()}));
   }
-  const latest = await client.getBlockNumber();
+  const latest = (await client.getBlock({blockTag:'finalized'})).number;
   const fromBlock = scan.reviewSearchBlock ? BigInt(scan.reviewSearchBlock) : latest;
   if (fromBlock > latest) return;
   const toBlock = latest - fromBlock > 1999n ? fromBlock + 1999n : latest;

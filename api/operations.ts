@@ -69,6 +69,7 @@ export function installOperations(app:Express,store:ScanStore){
     next();
   });
   return ()=>({...stats,workspace,buildId,version:1,sandbox,paused:{fees:paused('fees'),signing:paused('signing'),broadcast:paused('broadcast')},
+    overdue:store.db.prepare("SELECT count(*) AS n FROM retries WHERE kind='economics' AND attempts>=12").get()!.n,
     worker:store.db.prepare('SELECT heartbeat FROM worker_state').get()?.heartbeat??null,
     queue:store.db.prepare("SELECT json_extract(body,'$.execution') AS state,count(*) AS total,min(json_extract(body,'$.queuedAt')) AS oldest FROM scans GROUP BY state").all()});
 }

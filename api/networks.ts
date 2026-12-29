@@ -11,7 +11,7 @@ export function deployment(env:NodeJS.ProcessEnv){
   const live=!info.testnet||fee==='mainnet';
   if(live&&env.VETO_ALLOW_MAINNET!=='true')throw Error('Mainnet requires explicit VETO_ALLOW_MAINNET=true');
   return {info,chain:chain as Chain,fee,live,network:fee==='mainnet'?'hedera:mainnet' as const:'hedera:testnet' as const,
-    rpc:env.EVM_RPC_URL||(id===84532?env.BASE_SEPOLIA_RPC_URL:undefined),
+    rpc:env.EVM_RPC_URL||(id===84532?env.BASE_SEPOLIA_RPC_URL:undefined)||undefined,
     profile:id+'/'+fee};
 }
 export const selected=deployment(process.env);

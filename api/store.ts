@@ -32,6 +32,9 @@ export type Scan = {
   providerEvidence?: Result['providerEvidence'];
   result: Result | null;
   execution: ExecutionStatus;
+  broadcastAt?:string;
+  includedBlock?:string;
+  includedHash?:string;
   executionHash: Hex | null;
   executionRaw: Hex | null;
   executionMode?: 'execute' | 'request';
@@ -55,6 +58,7 @@ export class ScanStore {
       throw Error('This database belongs to another network pair. Use a separate STATE_PATH.');
     }
     this.db.exec(`PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA busy_timeout = 5000;
+      CREATE TABLE IF NOT EXISTS retries(scan TEXT,kind TEXT,due INTEGER,attempts INTEGER,PRIMARY KEY(scan,kind));
       CREATE TABLE IF NOT EXISTS agent_policy(agentId TEXT PRIMARY KEY,body TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS scans (
         id TEXT PRIMARY KEY, request_key TEXT UNIQUE NOT NULL, digest TEXT NOT NULL,
@@ -79,6 +83,23 @@ export class ScanStore {
   }
   list(limit = 100) {
     return this.db.prepare('SELECT body FROM scans ORDER BY rowid DESC LIMIT ?').all(limit).map(row => parse(row.body));
+  }
+  // Avoid starving newer work behind a permanently unavailable upstream receipt.
+  batch(kind:'economics'|'review',now=Date.now()){
+    const condition=kind==='economics'?"json_type(body,'$.economicsAudit.fees') IS NULL":"json_extract(body,'$.execution')='awaiting review'";
+    return this.db.prepare("SELECT body FROM scans LEFT JOIN retries ON retries.scan=scans.id AND retries.kind=? WHERE "+condition+
+      " AND coalesce(retries.due,0)<=? ORDER BY coalesce(retries.due,0),scans.rowid LIMIT 12").all(kind,now).map(row=>parse(row.body));
+  }
+  reschedule(scan:Scan,kind:'economics'|'review'){
+    const current=this.get(scan.id)!;
+    if(kind==='review'?current.execution!=='awaiting review':current.economicsAudit?.fees!==undefined){
+      this.db.prepare('DELETE FROM retries WHERE scan=? AND kind=?').run(scan.id,kind);
+      return;
+    }
+    const attempts=Number(this.db.prepare('SELECT attempts FROM retries WHERE scan=? AND kind=?').get(scan.id,kind)?.attempts??0)+1;
+    const delay=kind==='review'?30000:Math.min(300000,6000*2**Math.min(6,attempts-1));
+    this.db.prepare('INSERT OR REPLACE INTO retries VALUES(?,?,?,?)').run(scan.id,kind,Date.now()+delay,attempts);
+    if(attempts===12&&kind==='economics')console.warn('Settlement needs operator attention',scan.id);
   }
   reconciling() {
     return this.db.prepare(`SELECT body FROM scans WHERE

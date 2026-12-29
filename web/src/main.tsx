@@ -14,7 +14,7 @@ import { preflight,type Particle,quotePayout, type DemoConfig as Config } from '
 type Payload = {chainId:number; account:string; target:string; calldata:string; value:string};
 type Receipt = {id:string; amount:string};
 type RecordData = {
-  assignee?:string;due?:number;reviewReleaseAt?:string;
+  settlementStage?:string;assignee?:string;due?:number;reviewReleaseAt?:string;
   id:string; agentId?:string; queuedAt?:string; queueError?:string; payload:Payload; digest:string; verdict:string|null; execution:string; createdAt:string;
   paymentStatus:string; providerStatus:string; auditStatus:string; reviewId:string|null;
   incoming:Receipt|null; outgoing:Receipt|null; knownFees:string; margin:string|null;
@@ -461,7 +461,7 @@ function OperatorPage({view,selector,wallet,token,logout,feeNetwork}: {feeNetwor
       {activity.length === 0 && filters?<p>No checks match these filters.</p>:activity.length === 0 ? <div className="empty"><h3>No paid checks yet</h3><p>When a customer pays for a check, it appears here while Hedera confirms the fee.</p><a href="/dashboard/scan">Check a payment <Icon kind="arrow" size={16}/></a></div> :
         activity.map(scan=><details key={scan.id}>
           <summary><span><strong>{describe(scan.payload.calldata,selector)}</strong><small>{showDate(scan.createdAt)}</small>{scan.agentId&&<small>Agent {scan.agentId}</small>}</span>
-            <span>{scan.incoming ? number(scan.incoming.amount)+' HBAR fee' : 'Waiting for check fee'}</span><Pill>{scan.verdict ?? 'pending'}</Pill><Pill>{scan.execution}</Pill><Icon kind="chevron" size={16}/></summary>
+            <span>{scan.incoming ? number(scan.incoming.amount)+' HBAR fee' : 'Waiting for check fee'}</span><Pill>{scan.verdict ?? 'pending'}</Pill><Pill>{scan.settlementStage??scan.execution}</Pill><Icon kind="chevron" size={16}/></summary>
           {scan.execution==='awaiting review'&&<form className="history-filters" onSubmit={async e=>{
             e.preventDefault();
             const assignee=new FormData(e.currentTarget).get('assignee');

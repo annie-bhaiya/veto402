@@ -41,13 +41,15 @@ const timer = setInterval(async () => {
   if (busy || stopping) return;
   busy = true;
   cycle = (async () => {
-    for (const scan of [...store.pendingExecution(), ...store.awaitingReview()]) {
+    for (const scan of [...store.pendingExecution(), ...store.batch('review')]) {
       if (stopping) return;
       await reconcileExecution(config,store,scan).catch(()=>console.warn('Reconciliation deferred',scan.id));
+      if(scan.execution==='awaiting review')store.reschedule(scan,'review');
     }
-    for (const scan of store.reconciling()) {
+    for (const scan of store.batch('economics')) {
       if (stopping) return;
       await broker.run(scan.id);
+      store.reschedule(scan,'economics');
     }
   })();
   try {

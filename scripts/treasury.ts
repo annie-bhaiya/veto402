@@ -7,7 +7,7 @@ import { encodeFunctionData, keccak256, type Address, type Hex } from 'viem';
 import { required, settings } from '../api/config.js';
 import { address, payloadSchema, relaySelector, transactionDigest, type Payload } from '../api/model.js';
 import { ScanStore } from '../api/store.js';
-import { recordExecutionReceipt } from '../api/execution.js';
+import { confirmReceipt } from '../api/execution.js';
 import { accountAbi, assertChain, delayArgs, innerGas, operation, parts, payoutEvent, relayAbi, type ChainClient } from '../api/treasury.js';
 import { explorer, getClient, metaData, wallet, type Signer } from './chain.js';
 
@@ -94,12 +94,15 @@ async function submitStore(mode: 'execute'|'request',reference=arg,automatic=fal
     if (!mined) {
       if (Date.now() >= Date.parse(scan.result?.expiresAt ?? '')) throw new Error('Original clearance expired. The stored hash remains available for receipt reconciliation.');
       if(paused('broadcast'))throw Error('Broadcast paused');
-      try { await client.sendRawTransaction({serializedTransaction:raw as Parameters<typeof client.sendRawTransaction>[0]['serializedTransaction']}); }
+      try {
+        await client.sendRawTransaction({serializedTransaction:raw as Parameters<typeof client.sendRawTransaction>[0]['serializedTransaction']});
+        store.change(scan.id,row=>({...row,broadcastAt:new Date().toISOString()}));
+      }
       catch (error) { console.log('Broadcast could not be confirmed. Checking the original hash.', error instanceof Error ? error.name : ''); }
     }
     const receipt = mined ?? await receiptFor(client, hash);
-    const final = recordExecutionReceipt(store,scan,receipt);
-    if (!final) throw new Error('Receipt did not contain the expected execution evidence');
+    const final = await confirmReceipt(client,store,scan,receipt);
+    if (!final) {console.log('Included. Awaiting finalized receipt reconciliation.');return;}
     console.log(JSON.stringify({outcome:final.execution,reviewId:final.reviewId,receipt:explorer(hash)},null,2));
     if (final.execution === 'reverted') process.exitCode = 1;
   } finally { store.close(); }
