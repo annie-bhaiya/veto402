@@ -66,7 +66,7 @@ export function installAuth(app:Express,store:ScanStore,operator:string|undefine
       const code=typeof req.body.code==='string'?req.body.code:'';
       const owner=db.prepare("SELECT id FROM members WHERE role='owner'").get();
       const bootstrap=(!owner||owner.id===user.id)&&matches(code,operator)&&
-        (!(production||process.env.VETO_OWNER_ID)||user.id===process.env.VETO_OWNER_ID);
+        (owner?.id===user.id||!(production||process.env.VETO_OWNER_ID)||user.id===process.env.VETO_OWNER_ID);
       const invitation=db.prepare('SELECT role FROM invitations WHERE digest=? AND expires>?').get(inviteHash(code),Date.now());
       if(!bootstrap&&(!invitation||owner?.id===user.id)){
         res.status(403).json({error:'Use an unused workspace invitation or ask the owner for a new one.'});return;

@@ -18,7 +18,7 @@ export function recordExecutionReceipt(store: ScanStore, scan: Scan, receipt: Tr
     reviewId = id.toString();
   }
   return store.change(scan.id,row => row.execution === 'pending' ? {
-    ...row,execution,reviewId,executionRaw:null,reviewSearchBlock:receipt.blockNumber.toString(),
+    ...row,execution,reviewId,executionGasWei:String(receipt.gasUsed*receipt.effectiveGasPrice),executionRaw:null,reviewSearchBlock:receipt.blockNumber.toString(),
   } : row);
 }
 export async function confirmReceipt(client:ReturnType<typeof chainClient>,store:ScanStore,scan:Scan,receipt:TransactionReceipt){
@@ -58,10 +58,10 @@ export async function reconcileExecution(config: Settings, store: ScanStore, sca
   const terminal = logs.find(log => [TxStatus.COMPLETED,TxStatus.CANCELLED,TxStatus.FAILED].some(status=>status===log.args.status));
   if (terminal && terminal.transactionHash && terminal.args.target.toLowerCase() === scan.payload.target) {
     const receipt = await client.getTransactionReceipt({hash:terminal.transactionHash});
-    if (receipt.status !== 'success') return;
+    if (receipt.status !== 'success'||receipt.blockHash!==terminal.blockHash||(await client.getBlock({blockNumber:receipt.blockNumber})).hash!==receipt.blockHash) return;
     let execution: Scan['execution'] = terminal.args.status === TxStatus.CANCELLED ? 'cancelled' : 'reverted';
     if (terminal.args.status === TxStatus.COMPLETED && payoutEvent(receipt,scan.payload)) execution = 'executed';
-    store.change(scan.id,row=>row.execution === 'awaiting review' ? {...row,execution,reviewHash:receipt.transactionHash} : null);
+    store.change(scan.id,row=>row.execution === 'awaiting review' ? {...row,execution,reviewHash:receipt.transactionHash,reviewGasWei:String(receipt.gasUsed*receipt.effectiveGasPrice)} : null);
   } else if (toBlock > fromBlock) {
     // Keep the tip in the next range in case another request races the RPC's index.
     store.change(scan.id,row=>({...row,reviewSearchBlock:toBlock.toString()}));

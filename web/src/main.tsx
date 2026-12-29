@@ -127,7 +127,7 @@ function RecordDetails({scan}: {scan:RecordData}) {
     && Date.parse(scan.clearanceExpiresAt) <= Date.now() && scan.execution === 'unsubmitted';
   return <div className="details">
     <div className="result-badges"><div><small>Payment check</small><Pill>{scan.verdict ?? 'pending'}</Pill></div>
-      <div><small>Supplier payment</small><Pill>{scan.execution}</Pill></div></div>
+      <div><small>Supplier payment</small><Pill>{scan.settlementStage??scan.execution}</Pill></div></div>
     {!expired&&scan.execution==='unsubmitted'&&!scan.queuedAt&&scan.verdict&&scan.verdict!=='blocked'&&<Notice>
       {scan.auditStatus!=='published'?'Wait for the audit record before requesting submission.':
         scan.verdict==='review'?'Request an owner review to put this payment in the Treasury queue.':'The payment passed. Request execution to send it.'}

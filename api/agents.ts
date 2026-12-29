@@ -33,10 +33,11 @@ export function installAgents(app:Express,store:ScanStore,config:Settings,operat
   `);
   const columns=db.prepare('PRAGMA table_info(developer_keys)').all();
   if(!columns.some(c=>c.name==='scopes'))db.exec("ALTER TABLE developer_keys ADD COLUMN scopes TEXT NOT NULL DEFAULT 'read,simulate'");
+  if(!columns.some(c=>c.name==='feeBudget'))db.exec('ALTER TABLE developer_keys ADD COLUMN feeBudget TEXT');
   if(!columns.some(c=>c.name==='expiresAt'))db.exec("ALTER TABLE developer_keys ADD COLUMN expiresAt TEXT");
   app.get('/operator/agents',operator,(_req,res)=>{
     const agents=db.prepare('SELECT * FROM agents ORDER BY rowid DESC').all();
-    const keys=db.prepare('SELECT id,agentId,name,prefix,scopes,expiresAt,createdAt,lastUsedAt,revokedAt FROM developer_keys ORDER BY rowid DESC').all();
+    const keys=db.prepare('SELECT id,agentId,name,prefix,scopes,feeBudget,expiresAt,createdAt,lastUsedAt,revokedAt FROM developer_keys ORDER BY rowid DESC').all();
     res.json({agents:agents.map(a=>({...a,active:!!a.active,policy:policyFor(store,config,String(a.id))})),keys});
   });
   app.put('/operator/agents/:id/policy',operator,(req,res)=>{
@@ -74,7 +75,7 @@ export function installAgents(app:Express,store:ScanStore,config:Settings,operat
   });
   app.post('/operator/agents/:id/keys',operator,(req,res)=>{
     const input=named.extend({scopes:z.array(z.enum(['read','simulate','buy','execute'])).max(4).default(['read','simulate']),
-      days:z.number().int().min(1).max(365).default(90)}).safeParse(req.body);
+      feeBudget:z.string().regex(/^[1-9][0-9]{0,18}$/).optional(),days:z.number().int().min(1).max(365).default(90)}).safeParse(req.body);
     if(!input.success){res.status(400).json({error:'Enter a key label of 1 to 64 printable characters.'});return;}
     const scopes=[...new Set(['read',...input.data.scopes])].join(',');
     if((scopes.includes('buy')||scopes.includes('execute'))&&!['owner','admin'].includes(res.locals.user.role)){
@@ -83,9 +84,9 @@ export function installAgents(app:Express,store:ScanStore,config:Settings,operat
     const expiresAt=new Date(Date.now()+86400000*input.data.days).toISOString();
     const secret=(selected.live?'veto_live_':'veto_test_')+randomBytes(32).toString('base64url');
     const keyId=id();
-    const result=db.prepare(`INSERT INTO developer_keys(id,agentId,name,digest,prefix,createdAt,scopes,expiresAt)
-      SELECT ?,id,?,?,?,?,?,? FROM agents WHERE id=? AND active=1`)
-      .run(keyId,input.data.name,hash(secret),secret.slice(0,18),now(),scopes,expiresAt,String(req.params.id));
+    const result=db.prepare(`INSERT INTO developer_keys(id,agentId,name,digest,prefix,createdAt,scopes,expiresAt,feeBudget)
+      SELECT ?,id,?,?,?,?,?,?,? FROM agents WHERE id=? AND active=1`)
+      .run(keyId,input.data.name,hash(secret),secret.slice(0,18),now(),scopes,expiresAt,input.data.feeBudget??String(BigInt(config.fee)*100n),String(req.params.id));
     if(!result.changes){res.status(409).json({error:'Select an active agent to issue a key.'});return;}
     audit(store,res,'issue key',keyId,{agent:req.params.id,scopes,expiresAt});
     res.status(201).json({id:keyId,secret,scopes,expiresAt});
@@ -96,6 +97,20 @@ export function installAgents(app:Express,store:ScanStore,config:Settings,operat
     audit(store,res,'revoke key',String(req.params.id));
     res.json({revoked:true});
   });
+  function canCharge(keyId?:string){
+    const ceiling=process.env.VETO_DAILY_TINYBARS;
+    const key=keyId?db.prepare("SELECT feeBudget FROM developer_keys WHERE id=? AND revokedAt IS NULL AND (expiresAt IS NULL OR expiresAt>?)").get(keyId,now()):undefined;
+    if(keyId&&!key)return false;
+    if(!ceiling&&!key?.feeBudget)return true;
+    const rows=db.prepare("SELECT json_extract(body,'$.keyId') AS keyId,coalesce(json_extract(body,'$.incoming.amount'),json_extract(body,'$.feeReserved')) AS fee FROM scans WHERE json_extract(body,'$.createdAt')>?").all(new Date(Date.now()-86400000).toISOString());
+    let total=BigInt(config.fee),perKey=total;
+    for(const row of rows){
+      const amount=BigInt(String(row.fee??config.fee));
+      total+=amount;
+      if(row.keyId===keyId)perKey+=amount;
+    }
+    return (!ceiling||total<=BigInt(ceiling))&&(!key?.feeBudget||perKey<=BigInt(String(key.feeBudget)));
+  }
   function authenticate(header?:string,scope='read'){
     if(!header || !header.startsWith(selected.live?'Bearer veto_live_':'Bearer veto_test_')||!/^Bearer veto_(?:test|live)_[A-Za-z0-9_-]{43}$/.test(header))return;
     const row=db.prepare(`SELECT k.id AS keyId,k.scopes,a.id,a.name FROM developer_keys k JOIN agents a ON a.id=k.agentId
@@ -152,5 +167,5 @@ export function installAgents(app:Express,store:ScanStore,config:Settings,operat
     audit(store,res,'queue',scan.id);
     res.status(202).json(view(config,scan));
   });
-  return {authenticate,developer};
+  return {authenticate,developer,canCharge};
 }

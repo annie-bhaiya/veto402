@@ -50,7 +50,8 @@ export function buildApp(config: Settings, store: ScanStore,verify=verifySession
         catch { return {abort:true, reason:'Payment cannot be reconciled'}; }
         const check=context.agentId?policyCheck(store,config,context.agentId,context.payload):null;
         if(check?.error)return {abort:true,reason:check.error};
-        const scan = store.reserve(context.key, transactionDigest(context.payload), context.payload, candidate, context.agentId, context.keyId,check?.policy.revision);
+        if(!agents.canCharge(context.keyId))return {abort:true,reason:'Daily check budget exhausted or credential inactive'};
+        const scan = store.reserve(context.key, transactionDigest(context.payload), context.payload, candidate, context.agentId, context.keyId,check?.policy.revision,config.fee);
         if (!scan) return {abort:true, reason:'Payment or idempotency key is already associated with a scan'};
         context.id = scan.id;
       })
@@ -146,6 +147,7 @@ export function buildApp(config: Settings, store: ScanStore,verify=verifySession
       res.status(existing.result ? 200 : 202).json(view(config, existing));
       return;
     }
+    if(!agents.canCharge(agent?.keyId)){res.status(409).json({error:'Daily check budget exhausted.'});return;}
     if(paused('fees')){res.status(503).json({error:'Paid scans are paused.'});return;}
     if(production&&!agent){res.status(401).json({error:'Use an agent key for paid scans.'});return;}
     if(agent){

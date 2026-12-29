@@ -2,7 +2,7 @@ import {Policies,type Policy} from './policies';
 import {useEffect,useRef,useState,type FormEvent} from 'react';
 
 type Agent={policy:Policy;id:string;name:string;active:boolean;createdAt:string};
-type Key={scopes:string;expiresAt:string|null;id:string;agentId:string;name:string;prefix:string;createdAt:string;lastUsedAt:string|null;revokedAt:string|null};
+type Key={scopes:string;feeBudget:string|null;expiresAt:string|null;id:string;agentId:string;name:string;prefix:string;createdAt:string;lastUsedAt:string|null;revokedAt:string|null};
 type Registry={agents:Agent[];keys:Key[]};
 const date=(value:string)=>new Date(value).toLocaleString();
 const example=(chainId:number,network:string,live:boolean)=>`import { Veto402 } from '@veto402/sdk';
@@ -31,6 +31,7 @@ export function Agents({token,developers,policies,lock,chainId,feeNetwork,live}:
   const [data,setData]=useState<Registry>();
   const [selected,select]=useState(new URLSearchParams(location.search).get('agent')??'');
   const [level,chooseLevel]=useState('read,simulate');
+  const [budget,setBudget]=useState('');
   const [days,lifetime]=useState(90);
   const [name,setName]=useState('');
   const [busy,setBusy]=useState(false);
@@ -68,7 +69,7 @@ export function Agents({token,developers,policies,lock,chainId,feeNetwork,live}:
     if(!name.trim()||busy||secret)return;
     void update(async()=>{
       if(developers&&agent){
-        const result=await request('agents/'+agent.id+'/keys','POST',{name,scopes:level.split(','),days});
+        const result=await request('agents/'+agent.id+'/keys','POST',{name,scopes:level.split(','),days,feeBudget:budget||undefined});
         setSecret(result.secret);setCopied('');
       }else if(!developers){
         const created=await request('agents','POST',{name});
@@ -89,7 +90,7 @@ export function Agents({token,developers,policies,lock,chainId,feeNetwork,live}:
     {developers&&<div className="key-options"><label>Permissions<select value={level} onChange={e=>chooseLevel(e.target.value)}>
       <option value="read">Read only</option><option value="read,simulate">Read and simulate</option>
       <option value="read,simulate,buy">Also buy checks</option><option value="read,simulate,buy,execute">Also request execution</option>
-    </select></label><label>Expires in<select value={days} onChange={e=>lifetime(Number(e.target.value))}>{[1,7,30,90,365].map(n=><option key={n} value={n}>{n} days</option>)}</select></label></div>}
+    </select></label>{level.includes('buy')&&<label>Daily fee limit (tinybars)<input inputMode="numeric" pattern="[1-9][0-9]{0,18}" placeholder="Default 100 checks" value={budget} onChange={e=>setBudget(e.target.value)}/></label>}<label>Expires in<select value={days} onChange={e=>lifetime(Number(e.target.value))}>{[1,7,30,90,365].map(n=><option key={n} value={n}>{n} days</option>)}</select></label></div>}
     <button className="primary" disabled={busy||!!secret||!name.trim()}>{developers?'Create API key':'Register agent'}</button>
   </form>;
   return <>
@@ -126,7 +127,7 @@ export function Agents({token,developers,policies,lock,chainId,feeNetwork,live}:
           {keys.map(key=><article className="agent-row" key={key.id}>
             <div><h3>{key.name}</h3><code>{key.prefix}…</code>
               <small>Created {date(key.createdAt)}</small>
-              <small>{key.scopes} · {key.expiresAt?'Expires '+date(key.expiresAt):'Legacy key, rotate soon'}</small><small>{key.revokedAt?'Revoked '+date(key.revokedAt):key.lastUsedAt?'Last used '+date(key.lastUsedAt):'Never used'}</small></div>
+              <small>{key.scopes}{key.scopes.includes('buy')&&key.feeBudget?' · '+key.feeBudget+' tinybars/day':''} · {key.expiresAt?'Expires '+date(key.expiresAt):'Legacy key, rotate soon'}</small><small>{key.revokedAt?'Revoked '+date(key.revokedAt):key.lastUsedAt?'Last used '+date(key.lastUsedAt):'Never used'}</small></div>
             {!key.revokedAt&&(confirm===key.id?<div><p>Revoke permanently? This stops requests using this key.</p><div className="actions">
               <button className="quiet danger" disabled={busy} onClick={()=>update(async()=>{
                 await request('keys/'+key.id,'DELETE');setNotice('Key revoked.');

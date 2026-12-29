@@ -137,7 +137,8 @@ export function view(config: Settings, scan: Scan, operator = false) {
   return {
     id:scan.id, network:selected.network, agentId:scan.agentId, keyId:scan.keyId, auditId:auditId(scan), payload:scan.payload, digest:scan.digest, verdict:result?.verdict ?? null, result,
     queuedAt:scan.queuedAt??null,queueError:scan.queueError??null,policyRevision:scan.policyRevision,
-    settlementStage:scan.execution==='pending'?(scan.includedBlock?'included':scan.broadcastAt?'submitted':'signed or broadcast unknown'):
+    executionGasWei:scan.executionGasWei??null,reviewGasWei:scan.reviewGasWei??null,
+    settlementStage:scan.execution==='pending'?(scan.includedBlock?'included':scan.preparedAt&&Date.now()-Date.parse(scan.preparedAt)>900000?'unresolved':scan.broadcastAt?'submitted':'signed or broadcast unknown'):
       scan.execution==='unsubmitted'?(scan.queueError?'stopped':scan.queuedAt?'queued':'unsubmitted'):scan.execution,
     createdAt:scan.createdAt, execution:scan.execution, reviewId:scan.reviewId, reviewReleaseAt:scan.reviewReleaseAt ?? null,
     paymentStatus:incoming ? 'confirmed' : 'reconciling',

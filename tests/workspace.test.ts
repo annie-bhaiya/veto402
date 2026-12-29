@@ -6,6 +6,7 @@ import {buildApp} from '../api/app.js';
 import {ScanStore} from '../api/store.js';
 import {settings} from '../api/config.js';
 import {payloadSchema,relaySelector,transactionDigest} from '../api/model.js';
+import {confirmReceipt} from '../api/execution.js';
 import {policyFor} from '../api/policy.js';
 
 const payload=payloadSchema.parse({chainId:84532,account:'0x'+'1'.repeat(40),target:'0x'+'2'.repeat(40),calldata:relaySelector,value:'1'});
@@ -119,4 +120,23 @@ test('source budgets return retry metadata and keep readiness available',async t
   assert.ok(result?.headers.get('retry-after'));
   assert.ok(result?.headers.get('x-request-id'));
   assert.equal((await f.request('owner','/ready')).status,200);
+});
+
+test('a receipt cannot finalize until its canonical block is finalized',async()=>{
+  const store=new ScanStore(':memory:');
+  try{
+    const row=store.reserve('one',transactionDigest(payload),payload,'one')!;
+    const scan=store.change(row.id,s=>({...s,execution:'pending',executionHash:'0x12'}))!;
+    let height=9n,hash='0x0022';
+    const client={getBlock:async()=>({number:height,hash})} as unknown as Parameters<typeof confirmReceipt>[0];
+    const receipt={transactionHash:'0x12',blockNumber:10n,blockHash:'0x0011',status:'reverted',to:payload.account,gasUsed:10n,effectiveGasPrice:2n} as Parameters<typeof confirmReceipt>[3];
+    assert.equal(await confirmReceipt(client,store,scan,receipt),null);
+    height=10n;
+    assert.equal(await confirmReceipt(client,store,scan,receipt),null);
+    assert.equal(store.get(scan.id)?.execution,'pending');
+    hash='0x0011';
+    const final=await confirmReceipt(client,store,scan,receipt);
+    assert.equal(final?.execution,'reverted');
+    assert.equal(final?.executionGasWei,'20');
+  }finally{store.close();}
 });
