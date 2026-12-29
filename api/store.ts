@@ -71,6 +71,7 @@ export class ScanStore {
         id TEXT PRIMARY KEY, request_key TEXT UNIQUE NOT NULL, digest TEXT NOT NULL,
         incoming_candidate TEXT UNIQUE, body TEXT NOT NULL
       );
+      CREATE INDEX IF NOT EXISTS scans_created ON scans(json_extract(body,'$.createdAt'));
       CREATE INDEX IF NOT EXISTS unsettled_scans ON scans(id)
         WHERE json_type(body, '$.economicsAudit.fees') IS NULL;
       CREATE UNIQUE INDEX IF NOT EXISTS one_pending_execution ON scans ((1))
@@ -134,18 +135,29 @@ export class ScanStore {
       .run(scan.id, requestKey, digest, incomingCandidate, JSON.stringify(scan));
     return changes === 1 ? scan : null;
   }
-  change(id: string, update: (scan: Scan) => Scan | null) {
+  // Callbacks must be synchronous. The write lock covers both checks and reservation.
+  immediate<T>(work: () => T): T {
     this.db.exec('BEGIN IMMEDIATE');
     try {
-      const original = this.get(id);
-      const scan = original && update(original);
-      if (scan && scan.execution==='executed' && original?.execution!=='executed') scan.completedAt=new Date().toISOString();
-      if (scan) this.db.prepare('UPDATE scans SET body = ? WHERE id = ?').run(JSON.stringify(scan), id);
+      const result = work();
       this.db.exec('COMMIT');
-      return scan;
+      return result;
     } catch (error) {
       this.db.exec('ROLLBACK');
       throw error;
     }
+  }
+  change(id: string, update: (scan: Scan) => Scan | null) {
+    return this.immediate(() => {
+      const original = this.get(id);
+      const scan = original && update(original);
+      if (scan && scan.execution==='executed' && original?.execution!=='executed') scan.completedAt=new Date().toISOString();
+      if (scan) this.db.prepare('UPDATE scans SET body = ? WHERE id = ?').run(JSON.stringify(scan), id);
+      return scan;
+    });
+  }
+  recordIncoming(id: string, receipt: Receipt) {
+    // A mirror lookup may finish before the facilitator callback.
+    return this.change(id, scan => scan.incoming?.fees !== undefined ? null : {...scan, incoming:receipt});
   }
 }

@@ -264,3 +264,19 @@ test('failed receipts retry independently and due retries precede newer scans', 
   assert.ok(!store.reconciling().some(row => row.id === second.id));
   await worker.stop();
 });
+
+test('reservation rollback releases both claims and late callbacks preserve verified fees', t => {
+  const store = new ScanStore(':memory:');
+  t.after(() => store.close());
+  const reserve = () => store.reserve(key, result.digest, payload, 'transfer')!;
+  assert.throws(() => store.immediate(() => {
+    reserve();
+    throw Error('aborted');
+  }), /aborted/);
+  assert.equal(store.byKey(key), null);
+  assert.equal(store.byIncoming('transfer'), null);
+  const scan = store.immediate(reserve);
+  store.change(scan.id, row => ({...row, incoming}));
+  store.recordIncoming(scan.id, {...incoming, fees:undefined});
+  assert.deepEqual(store.get(scan.id)?.incoming, incoming);
+});

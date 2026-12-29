@@ -48,20 +48,24 @@ export function buildApp(config: Settings, store: ScanStore,verify=verifySession
         let candidate: string;
         try { candidate = paymentCandidate(paymentPayload.payload, requirements.payTo, requirements.amount); }
         catch { return {abort:true, reason:'Payment cannot be reconciled'}; }
-        const check=context.agentId?policyCheck(store,config,context.agentId,context.payload):null;
-        if(check?.error)return {abort:true,reason:check.error};
-        if(!agents.canCharge(context.keyId))return {abort:true,reason:'Daily check budget exhausted or credential inactive'};
-        const scan = store.reserve(context.key, transactionDigest(context.payload), context.payload, candidate, context.agentId, context.keyId,check?.policy.revision,config.fee);
-        if (!scan) return {abort:true, reason:'Payment or idempotency key is already associated with a scan'};
-        context.id = scan.id;
+        return store.immediate(() => {
+          const check = context.agentId ? policyCheck(store,config,context.agentId,context.payload) : null;
+          if (check?.error) return {abort:true as const, reason:check.error};
+          if (!agents.canCharge(context.keyId,context.agentId)) {
+            return {abort:true as const, reason:'Daily check budget exhausted or credential inactive'};
+          }
+          const scan = store.reserve(context.key, transactionDigest(context.payload), context.payload,
+            candidate, context.agentId, context.keyId, check?.policy.revision, config.fee);
+          if (!scan) return {abort:true as const, reason:'Payment or idempotency key is already associated with a scan'};
+          context.id = scan.id;
+        });
       })
       .onAfterSettle(async ({result, requirements}) => {
         const id = session.getStore()?.id;
         if (!id || !result.success || !result.transaction) return;
-        // A mirror lookup can finish before the facilitator callback. Keep its verified fees.
-        store.change(id, scan => scan.incoming?.fees !== undefined ? null : ({...scan, incoming:{
+        store.recordIncoming(id, {
           id:result.transaction, amount:requirements.amount, payer:result.payer || undefined, payTo:requirements.payTo,
-        }}));
+        });
         void broker.run(id);
       });
     const middleware = paymentMiddlewareFromHTTPServer(new x402HTTPResourceServer(resource, {
@@ -148,7 +152,7 @@ export function buildApp(config: Settings, store: ScanStore,verify=verifySession
       res.status(existing.result ? 200 : 202).json(view(config, existing));
       return;
     }
-    if(!agents.canCharge(agent?.keyId)){res.status(409).json({error:'Daily check budget exhausted.'});return;}
+    if(!agents.canCharge(agent?.keyId,agent?.id)){res.status(409).json({error:'Daily check budget exhausted.'});return;}
     if(paused('fees')){res.status(503).json({error:'Paid scans are paused.'});return;}
     if(production&&!agent){res.status(401).json({error:'Use an agent key for paid scans.'});return;}
     if(agent){

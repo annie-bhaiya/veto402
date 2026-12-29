@@ -117,12 +117,15 @@ export function installAgents(app:Express,store:ScanStore,config:Settings,operat
     audit(store,res,'revoke key',String(req.params.id));
     res.json({revoked:true});
   });
-  function canCharge(keyId?:string){
+  function canCharge(keyId?:string, agentId?:string){
     const ceiling=process.env.VETO_DAILY_TINYBARS;
-    const key=keyId?db.prepare("SELECT feeBudget FROM developer_keys WHERE id=? AND revokedAt IS NULL AND (expiresAt IS NULL OR expiresAt>?)").get(keyId,now()):undefined;
+    if (!!keyId !== !!agentId) return false;
+    const key=keyId?db.prepare(`SELECT k.feeBudget FROM developer_keys k JOIN agents a ON a.id=k.agentId
+      WHERE k.id=? AND a.id=? AND a.active=1 AND k.revokedAt IS NULL
+      AND (k.expiresAt IS NULL OR k.expiresAt>?) AND instr(','||k.scopes||',',',buy,')>0`).get(keyId,agentId!,now()):undefined;
     if(keyId&&!key)return false;
     if(!ceiling&&!key?.feeBudget)return true;
-    const rows=db.prepare("SELECT json_extract(body,'$.keyId') AS keyId,coalesce(json_extract(body,'$.incoming.amount'),json_extract(body,'$.feeReserved')) AS fee FROM scans WHERE json_extract(body,'$.createdAt')>?").all(new Date(Date.now()-86400000).toISOString());
+    const rows=db.prepare("SELECT json_extract(body,'$.keyId') AS keyId,coalesce(json_extract(body,'$.incoming.amount'),json_extract(body,'$.feeReserved')) AS fee FROM scans WHERE json_extract(body,'$.createdAt')>?").iterate(new Date(Date.now()-86400000).toISOString());
     let total=BigInt(config.fee),perKey=total;
     for(const row of rows){
       const amount=BigInt(String(row.fee??config.fee));

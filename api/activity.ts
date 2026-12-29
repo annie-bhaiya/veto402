@@ -13,9 +13,13 @@ export function activity(app:Express,store:ScanStore,config:Settings,auth:Reques
     const scan=String(req.params.id);
     const reason=typeof req.body?.reason==='string'?req.body.reason.trim():'';
     if(reason.length<3||reason.length>180){res.status(400).json({error:'Give a reason for resuming reconciliation.'});return;}
-    const result=db.prepare("DELETE FROM retries WHERE scan=? AND kind='economics' AND attempts>=12").run(scan);
-    if(!result.changes){res.status(409).json({error:'This scan is not deferred.'});return;}
-    audit(store,res,'resume reconciliation',scan,{reason});
+    const resumed = store.immediate(() => {
+      const result=db.prepare("DELETE FROM retries WHERE scan=? AND kind='economics' AND attempts>=12").run(scan);
+      if (!result.changes) return false;
+      audit(store,res,'resume reconciliation',scan,{reason});
+      return true;
+    });
+    if(!resumed){res.status(409).json({error:'This scan is not deferred.'});return;}
     res.json({resumed:true});
   });
   app.post('/operator/review-intent',auth,(req,res)=>{
