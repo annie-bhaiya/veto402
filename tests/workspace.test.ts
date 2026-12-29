@@ -1,0 +1,90 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {once} from 'node:events';
+import {randomBytes} from 'node:crypto';
+import {buildApp} from '../api/app.js';
+import {ScanStore} from '../api/store.js';
+import {settings} from '../api/config.js';
+import {payloadSchema,relaySelector,transactionDigest} from '../api/model.js';
+import {policyFor} from '../api/policy.js';
+
+const payload=payloadSchema.parse({chainId:84532,account:'0x'+'1'.repeat(40),target:'0x'+'2'.repeat(40),calldata:relaySelector,value:'1'});
+async function fixture(){
+  const store=new ScanStore(':memory:');
+  const operator=randomBytes(32).toString('hex');
+  const config={...settings(),operator,treasury:payload.account,target:payload.target,cap:'10000'};
+  const {app}=buildApp(config,store,async token=>['owner','second','third'].includes(token)?token:null);
+  const server=app.listen(0,'127.0.0.1');
+  await once(server,'listening');
+  const address=server.address();
+  assert.ok(address&&typeof address!=='string');
+  const origin='http://127.0.0.1:'+address.port;
+  const request=(token:string,url:string,body?:object,method=body?'POST':'GET')=>fetch(origin+url,{
+    method,headers:{authorization:'Bearer '+token,'content-type':'application/json'},body:JSON.stringify(body)
+  });
+  const admin=(url:string,body?:object)=>request('owner','/operator/'+url,body);
+  assert.equal((await request('owner','/auth/link',{code:operator})).status,200);
+  return {store,config,request,admin,operator,close(){server.close();store.close();}};
+}
+
+test('ownership, invitation expiry, single use, offboarding and role checks',async t=>{
+  const f=await fixture();t.after(f.close);
+  const invite=async()=> (await f.admin('team/invite',{role:'auditor'})).json();
+  const link=(code:string,user='second')=>f.request(user,'/auth/link',{code});
+  assert.equal((await link(f.operator)).status,403);
+  const expired=await invite();
+  f.store.db.exec('UPDATE invitations SET expires=0');
+  assert.equal((await link(expired.code)).status,403);
+  const valid=await invite();
+  assert.equal((await link(valid.code)).status,200);
+  assert.equal((await link(valid.code,'third')).status,403);
+  assert.equal((await f.request('second','/operator/agents',{name:'test'})).status,403);
+  assert.equal((await f.request('second','/operator/agents')).status,200);
+  const member=(id:string,role:string)=>f.admin('team/member',{id,role,reason:'Team changes'});
+  assert.equal((await member('owner','remove')).status,409);
+  assert.equal((await member('second','remove')).status,200);
+  assert.equal((await f.request('second','/operator/agents')).status,403);
+  await link((await invite()).code,'third');
+  assert.equal((await member('third','owner')).status,200);
+  assert.equal((await member('third','remove')).status,403);
+  assert.equal(f.store.db.prepare("SELECT id FROM members WHERE role='owner'").get()?.id,'third');
+  assert.ok(!JSON.stringify((await (await f.admin('team')).json()).events).includes(valid.code));
+});
+
+test('isolated deployments permit identical labels and request IDs without sharing keys, scans or invitations',async t=>{
+  const a=await fixture(),b=await fixture();t.after(a.close);t.after(b.close);
+  const register=async(f:typeof a)=>(await f.admin('agents',{name:'Purchases'})).json();
+  const agent=await register(a),other=await register(b);
+  assert.notEqual(agent.id,other.id);
+  const {secret}=await (await a.admin('agents/'+agent.id+'/keys',{name:'Read',scopes:['read'],days:1})).json();
+  assert.equal((await a.request(secret,'/developer/me')).status,200);
+  assert.equal((await b.request(secret,'/developer/me')).status,401);
+  assert.notEqual((await a.request(secret,'/developer/preflight',payload)).status,200);
+  const one=a.store.reserve('same',transactionDigest(payload),payload,'same',agent.id)!;
+  const two=b.store.reserve('same',transactionDigest(payload),payload,'same',other.id)!;
+  assert.notEqual(one.id,two.id);
+  assert.equal((await b.request('owner','/scans/'+one.id)).status,404);
+  const {code}=await (await a.admin('team/invite',{role:'developer'})).json();
+  assert.equal((await b.request('second','/auth/link',{code})).status,403);
+  a.store.db.exec("UPDATE developer_keys SET expiresAt='2000-01-01'");
+  assert.equal((await a.request(secret,'/developer/me')).status,401);
+});
+
+test('older reviews remain visible, history pages are disjoint and reconciliation batches advance',async t=>{
+  const f=await fixture();t.after(f.close);
+  const digest=transactionDigest(payload);
+  for(let i=0;i<110;i++){
+    const row=f.store.reserve(String(i),digest,payload,String(i),'agent')!;
+    if(!i)f.store.change(row.id,s=>({...s,execution:'awaiting review'}));
+  }
+  assert.equal((await (await f.admin('reviews')).json()).count,1);
+  assert.equal((await (await f.admin('history?status=awaiting%20review')).json()).items.length,1);
+  const first=await (await f.admin('history')).json();
+  const next=await (await f.admin('history?before='+first.next)).json();
+  assert.equal(new Set([...first.items,...next.items].map(s=>s.id)).size,100);
+  const batch=f.store.batch('economics');
+  assert.equal(batch.length,12);
+  for(const s of batch)f.store.reschedule(s,'economics');
+  assert.ok(!f.store.batch('economics').some(row=>batch.some(b=>b.id===row.id)));
+  assert.equal(policyFor(f.store,f.config,'agent').used,'1');
+});
