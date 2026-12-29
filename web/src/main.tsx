@@ -494,9 +494,21 @@ function Workspace(){
     get<Config>('/config').then(setConfig).catch(()=>setError(true));
   },[page]);
   const warning=error?<Notice error>Settings unavailable. <a href={location.href}>Retry</a></Notice>:null;
+  if(section==='demo'){
+    const view=new URLSearchParams(location.search).get('view');
+    const needsNetwork=view==='judge'||view==='on-chain';
+    const testnet=config?.chainId===84532&&config.network==='hedera:testnet';
+    return <><PublicHeader/><main>
+      {needsNetwork&&!config?
+        <div role="status">{error?
+          <Notice error>On-chain records are unavailable. <a href={location.href}>Retry</a> or <a href="/demo">try the example walkthrough</a>.</Notice>:
+          'Loading network settings…'}</div>:
+        needsNetwork&&!testnet?
+          <Notice>The recorded walkthrough uses Base Sepolia and Hedera Testnet. <a href="/demo">Try the example walkthrough</a>.</Notice>:
+          <DemoPage config={testnet?config:null}/>}
+    </main></>;
+  }
   if(!config)return <main role="status">{warning??'Loading network settings…'}</main>;
-  if(section==='demo'&&config&&(config.chainId!==84532||config.network!=='hedera:testnet'))return <><PublicHeader/><main><Notice>The recorded walkthrough uses Base Sepolia and Hedera Testnet. <a href="/dashboard/scan">Simulate a payment on {config.chainName}</a>.</Notice></main></>;
-  if(section==='demo')return <><PublicHeader/><main>{warning}<DemoPage config={config}/></main></>;
   return <Dashboard wallet={wallet} page={page}>{({token,logout})=><>{warning}
     {page!=='wallet'&&!wallet.network.testnet&&<Notice error>{config.chainName} mainnet · Treasury payments spend real ETH.</Notice>}
     {config&&config.network==='hedera:mainnet'&&<Notice error>Hedera Mainnet fees use real HBAR.</Notice>}
