@@ -217,3 +217,50 @@ test('x402 middleware completes an upfront payment with the pinned Hedera client
     store.close();
   }
 });
+test('background lanes isolate slow reviews, bound parallelism and drain on shutdown', async t => {
+  const {reconciliationWorker} = await import('../api/reconciliation.js');
+  const store = new ScanStore(':memory:');
+  t.after(() => store.close());
+  const scans = Array.from({length: 9}, (_, i) =>
+    store.reserve(String(i), result.digest, payload, String(i))!);
+  store.change(scans[0].id, row => ({...row, execution:'awaiting review'}));
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  let calls = 0, reviews = 0, paused = true;
+  const worker = reconciliationWorker(store, async () => { reviews++; await gate; },
+    async () => { calls++; await gate; }, () => paused);
+  void worker.tick();
+  assert.equal(calls, 0);
+  paused = false;
+  void worker.tick();
+  void worker.tick();
+  assert.equal(reviews, 1);
+  assert.equal(calls, 3);
+  const stopped = worker.stop();
+  release();
+  await stopped;
+  await worker.tick();
+  assert.equal(calls, 3);
+  assert.equal(store.batch('review').length, 0);
+  assert.equal(store.batch('economics').length, 6);
+});
+
+test('failed receipts retry independently and due retries precede newer scans', async t => {
+  const {reconciliationWorker} = await import('../api/reconciliation.js');
+  const store = new ScanStore(':memory:');
+  t.after(() => store.close());
+  const first = store.reserve(key, result.digest, payload, 'first')!;
+  const second = store.reserve(key+'2', result.digest, payload, 'second')!;
+  const worker = reconciliationWorker(store, async () => {}, async id => {
+    if (id === first.id) throw Error('offline');
+    store.change(id, row => ({...row, economicsAudit:{id:'done',fees:'0'}}));
+  }, () => false);
+  await worker.tick();
+  assert.equal(store.batch('economics').length, 0);
+  assert.equal(store.db.prepare('SELECT count(*) n FROM retries').get()!.n, 1);
+  store.db.prepare('UPDATE retries SET due=?').run(Date.now()-2000);
+  for (let i=0; i<14; i++) store.reserve(String(i), result.digest, payload, String(i));
+  assert.equal(store.batch('economics')[0].id, first.id);
+  assert.ok(!store.reconciling().some(row => row.id === second.id));
+  await worker.stop();
+});
