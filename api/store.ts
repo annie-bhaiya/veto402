@@ -36,6 +36,9 @@ export type Scan = {
   executionGasWei?:string;
   reviewGasWei?:string;
   preparedAt?:string;
+  signerAddress?:Hex;
+  signerNonce?:number;
+  missingState?:'possible replacement'|'possibly dropped';
   broadcastAt?:string;
   includedBlock?:string;
   includedHash?:string;

@@ -83,7 +83,7 @@ async function submitStore(mode: 'execute'|'request',reference=arg,automatic=fal
       // Recheck after RPC calls under the SQLite write lock before reserving any budget.
       const saved = store.change(scan.id,row => row.execution !== 'unsubmitted' ||
         submissionError(store,config,row,automatic) || row.digest!==digest || (automatic&&(!row.queuedAt||row.queueError)) ? null : {
-        ...row, preparedAt:new Date().toISOString(),execution:'pending', executionHash:hash, executionRaw:raw, executionMode:mode,
+        ...row, signerAddress:signer.account.address,signerNonce:transaction.nonce,preparedAt:new Date().toISOString(),execution:'pending', executionHash:hash, executionRaw:raw, executionMode:mode,
       });
       if (!saved) throw new Error('Execution already prepared by another worker');
       scan = saved;

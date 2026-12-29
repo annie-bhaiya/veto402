@@ -132,7 +132,7 @@ function RecordDetails({scan}: {scan:RecordData}) {
       {scan.auditStatus!=='published'?'Wait for the audit record before requesting submission.':
         scan.verdict==='review'?'Request an owner review to put this payment in the Treasury queue.':'The payment passed. Request execution to send it.'}
       {' '}<a href="/docs#submit">How to submit</a></Notice>}
-    {scan.execution==='pending'&&<Notice>{scan.settlementStage==='included'?'Included in a block. Waiting for finality.':scan.settlementStage==='unresolved'?'Settlement needs operator review. Do not send another payment.':'Waiting for a network receipt. Check the original transaction before retrying.'}</Notice>}
+    {scan.execution==='pending'&&<Notice>{scan.settlementStage==='included'?'Included in a block. Waiting for finality.':['unresolved','possible replacement','possibly dropped'].includes(scan.settlementStage??'')?'Settlement needs operator review. Do not send another payment.':'Waiting for a network receipt. Check the original transaction before retrying.'}</Notice>}
     {!expired&&scan.queuedAt&&scan.execution==='unsubmitted'&&<Notice error={!!scan.queueError}>{scan.queueError??'Queued for the treasury worker.'}</Notice>}
     {expired && <Notice error>The check expired before the payment was sent. Run a new check to continue.</Notice>}
     {scan.verdict==='blocked' && <Notice>{scan.result?.reasons[0]??'The payment did not pass the checks.'}</Notice>}

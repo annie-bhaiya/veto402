@@ -7,7 +7,8 @@ import {ScanStore} from '../api/store.js';
 import {settings} from '../api/config.js';
 import {payloadSchema,relaySelector,transactionDigest} from '../api/model.js';
 import {Veto402} from '../sdk/src/index.js';
-import {confirmReceipt} from '../api/execution.js';
+import {TransactionNotFoundError} from 'viem';
+import {missingStatus,confirmReceipt} from '../api/execution.js';
 import {policyFor} from '../api/policy.js';
 
 const payload=payloadSchema.parse({chainId:84532,account:'0x'+'1'.repeat(40),target:'0x'+'2'.repeat(40),calldata:relaySelector,value:'1'});
@@ -189,4 +190,24 @@ test('SDK polling cancels locally and leaves the original scan available',async 
   controller.abort();
   await assert.rejects(waiting,{name:'AbortError'});
   assert.equal((await sdk.getScan(row.id)).id,row.id);
+});
+
+test('a missing transaction retains its reservation and distinguishes consumed nonces from RPC errors',async()=>{
+  const store=new ScanStore(':memory:');
+  try{
+    const row=store.reserve('request',transactionDigest(payload),payload,'candidate','agent')!;
+    const scan=store.change(row.id,s=>({...s,execution:'pending',signerAddress:payload.account,signerNonce:4,
+      executionHash:'0x12',preparedAt:new Date(Date.now()-1000000).toISOString()}))!;
+    let nonce=4,offline=false;
+    const client={getTransactionCount:async()=>nonce,getTransaction:async()=>{
+      if(offline)throw Error('Offline');
+      throw new TransactionNotFoundError({hash:'0x12'});
+    }} as unknown as Parameters<typeof missingStatus>[0];
+    assert.equal(await missingStatus(client,scan),'possibly dropped');
+    nonce=5;
+    assert.equal(await missingStatus(client,scan),'possible replacement');
+    offline=true;
+    await assert.rejects(missingStatus(client,scan),/Offline/);
+    assert.equal(store.pendingExecution().length,1);
+  }finally{store.close();}
 });

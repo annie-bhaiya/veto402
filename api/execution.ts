@@ -1,6 +1,6 @@
 import {selected} from './networks.js';
 import { ENGINE_BLOX_EVENTS_ABI, readInnerOutcomes, TxStatus, txIdFromReceipt } from '@bloxchain/sdk';
-import { parseEventLogs, type TransactionReceipt } from 'viem';
+import { TransactionNotFoundError, TransactionReceiptNotFoundError, parseEventLogs, type TransactionReceipt } from 'viem';
 import type { Settings } from './config.js';
 import type { Scan, ScanStore } from './store.js';
 import { accountAbi, assertChain, chainClient, payoutEvent } from './treasury.js';
@@ -30,16 +30,32 @@ export async function confirmReceipt(client:ReturnType<typeof chainClient>,store
   if(block.hash!==receipt.blockHash)return null;
   return recordExecutionReceipt(store,scan,receipt);
 }
+// Absence from one RPC is never proof of a dropped transfer. Keep its budget
+// reserved until a canonical receipt or an independent investigation resolves it.
+export async function missingStatus(client:ReturnType<typeof chainClient>,scan:Scan){
+  if(!scan.signerAddress||scan.signerNonce===undefined||!scan.executionHash||!scan.preparedAt||
+    Date.now()-Date.parse(scan.preparedAt)<900000)return;
+  try{await client.getTransaction({hash:scan.executionHash});return;}
+  catch(error){if(!(error instanceof TransactionNotFoundError))throw error;}
+  const nonce=await client.getTransactionCount({address:scan.signerAddress,blockTag:'finalized'});
+  return nonce>scan.signerNonce?'possible replacement' as const:'possibly dropped' as const;
+}
 export async function reconcileExecution(config: Settings, store: ScanStore, scan: Scan) {
   if (scan.payload.chainId!==selected.info.id || !config.rpc || !scan.executionHash || scan.payload.account !== config.treasury) return;
   const client = chainClient(config.rpc);
   await assertChain(client);
   if (scan.execution === 'pending') {
-    const receipt = await client.getTransactionReceipt({hash:scan.executionHash}).catch(()=>null);
+    const receipt = await client.getTransactionReceipt({hash:scan.executionHash}).catch(error=>{
+      if(error instanceof TransactionReceiptNotFoundError)return null;
+      throw error;
+    });
     if(receipt)await confirmReceipt(client,store,scan,receipt);
     else if(scan.includedHash){
       const block=await client.getBlock({blockNumber:BigInt(scan.includedBlock!)});
       if(block.hash!==scan.includedHash)store.change(scan.id,row=>row.execution==='pending'?{...row,includedHash:undefined,includedBlock:undefined}:null);
+    }else{
+      const missingState=await missingStatus(client,scan);
+      if(missingState!==scan.missingState)store.change(scan.id,row=>row.execution==='pending'?{...row,missingState}:null);
     }
     return;
   }
