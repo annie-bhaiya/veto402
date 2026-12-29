@@ -30,7 +30,7 @@ test('operator policy, MCP preflight, explicit queue, budget and worker authoriz
   const mcp=new Client({name:'veto-test',version:'1.0'});
   try{
     const agent=await (await admin('',{name:'Demo'})).json();
-    const key=await (await admin('/'+agent.id+'/keys',{name:'Backend'})).json();
+    const key=await (await admin('/'+agent.id+'/keys',{name:'Backend',scopes:['read','simulate','buy','execute']})).json();
     const client=new Veto402({baseUrl,apiKey:key.secret});
     const policyPath='/'+agent.id+'/policy';
     const draft={revision:0,maximum:'10',daily:'10',reviewAbove:'7',automation:true};

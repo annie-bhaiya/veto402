@@ -1,3 +1,4 @@
+import {paused} from './operations.js';
 import {selected} from './networks.js';
 import {z} from 'zod';
 import {relaySelector,uint,transactionDigest,type Payload} from './model.js';
@@ -49,6 +50,17 @@ export function policyCheck(store:ScanStore,config:Settings,agentId:string,paylo
 }
 
 export function submissionError(store:ScanStore,config:Settings,scan:Scan,automated:boolean){
+  if(paused('signing')||paused('broadcast'))return 'Execution paused.';
+  const limit=process.env.VETO_WORKSPACE_DAILY_WEI;
+  if(limit){
+    const rows=store.db.prepare("SELECT body FROM scans WHERE json_extract(body,'$.execution') IN ('pending','awaiting review','executed')").all();
+    const reserved=rows.reduce((sum,row)=>{
+      const other=JSON.parse(String(row.body)) as Scan;
+      if(other.execution==='executed'&&other.completedAt&&Date.parse(other.completedAt)<=Date.now()-86400000)return sum;
+      return sum+BigInt(other.payload.value);
+    },0n);
+    if(reserved+BigInt(scan.payload.value)>BigInt(limit))return 'Workspace 24-hour limit exceeded.';
+  }
   const result=scan.result;
   const digest=transactionDigest(scan.payload);
   const key=config.clearanceKey;
@@ -58,7 +70,7 @@ export function submissionError(store:ScanStore,config:Settings,scan:Scan,automa
     return 'A fresh authenticated verdict and published audit are required.';
   if(!scan.agentId)return automated?'Only authenticated agent scans can use automation.':undefined;
   const active=store.db.prepare(`SELECT 1 FROM developer_keys k JOIN agents a ON a.id=k.agentId
-    WHERE k.id=? AND k.agentId=? AND a.active=1 AND k.revokedAt IS NULL`).get(scan.keyId??'',scan.agentId);
+    WHERE k.id=? AND k.agentId=? AND a.active=1 AND k.revokedAt IS NULL AND (k.expiresAt IS NULL OR k.expiresAt>?) AND instr(','||k.scopes||',',',execute,')>0`).get(scan.keyId??'',scan.agentId,new Date().toISOString());
   if(!active)return 'The agent is paused or the original key was revoked.';
   const {policy,error}=policyCheck(store,config,scan.agentId,scan.payload);
   if(error)return error;
@@ -68,10 +80,10 @@ export function submissionError(store:ScanStore,config:Settings,scan:Scan,automa
 }
 
 export function nextExecution(store:ScanStore,config:Settings){
-  if(store.pendingExecution().length)return;
+  if(paused('signing')||paused('broadcast')||store.pendingExecution().length)return;
   const rows=store.db.prepare(`SELECT id FROM scans WHERE json_extract(body,'$.execution')='unsubmitted'
     AND json_extract(body,'$.queuedAt') IS NOT NULL AND json_extract(body,'$.queueError') IS NULL
-    ORDER BY json_extract(body,'$.queuedAt')`).all();
+    ORDER BY json_extract(body,'$.queuedAt') LIMIT 50`).all();
   for(const row of rows){
     const scan=store.get(String(row.id))!;
     const reason=submissionError(store,config,scan,true);

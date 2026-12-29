@@ -183,7 +183,7 @@ test('x402 middleware completes an upfront payment with the pinned Hedera client
     const a=await (await admin('agents','POST',{name:'Sales'})).json();
     assert.equal((await admin('agents','POST',{name:'sales'})).status,409);
     const b=await (await admin('agents','POST',{name:'Shipping'})).json();
-    const issue=async(id:string)=>(await admin('agents/'+id+'/keys','POST',{name:'Local'})).json();
+    const issue=async(id:string)=>(await admin('agents/'+id+'/keys','POST',{name:'Local',scopes:['read','simulate','buy']})).json();
     const first=await issue(a.id);
     const other=await issue(b.id);
     assert.equal((await admin('agents','GET',undefined,first.secret)).status,401);

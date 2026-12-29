@@ -1,3 +1,4 @@
+import {migrate,paused} from '../api/operations.js';
 import {selected,requiredRpc} from '../api/networks.js';
 import {nextExecution,submissionError} from '../api/policy.js';
 import {reconcileExecution} from '../api/execution.js';
@@ -74,6 +75,7 @@ async function submitStore(mode: 'execute'|'request',reference=arg,automatic=fal
         account:treasury,value:BigInt(payload.value)});
       await client.call({account:signer.account.address,to:treasury,data,gas});
       const transaction = await signer.prepareTransactionRequest({to:treasury, data, gas});
+      if(paused('signing'))throw Error('Signing paused');
       raw = await signer.signTransaction(transaction);
       hash = keccak256(raw);
       // Recheck after RPC calls under the SQLite write lock before reserving any budget.
@@ -90,6 +92,7 @@ async function submitStore(mode: 'execute'|'request',reference=arg,automatic=fal
     const mined = await client.getTransactionReceipt({hash}).catch(() => null);
     if (!mined) {
       if (Date.now() >= Date.parse(scan.result?.expiresAt ?? '')) throw new Error('Original clearance expired. The stored hash remains available for receipt reconciliation.');
+      if(paused('broadcast'))throw Error('Broadcast paused');
       try { await client.sendRawTransaction({serializedTransaction:raw as Parameters<typeof client.sendRawTransaction>[0]['serializedTransaction']}); }
       catch (error) { console.log('Broadcast could not be confirmed. Checking the original hash.', error instanceof Error ? error.name : ''); }
     }
@@ -105,13 +108,15 @@ if(command==='worker'){
   required('CLEARANCE_KEY');
   actors();
   const store=new ScanStore(config.state);
+  migrate(store);
   let stopping=false;
   process.once('SIGINT',()=>{stopping=true;});
   process.once('SIGTERM',()=>{stopping=true;});
   try{
     console.log('Watching explicitly queued '+selected.info.name+' payments.');
     while(!stopping){
-      for(const pending of store.pendingExecution())await reconcileExecution(config,store,pending).catch(()=>{});
+      store.db.prepare('INSERT OR REPLACE INTO worker_state VALUES(1,?)').run(Date.now());
+      for(const pending of store.pendingExecution())await reconcileExecution(config,store,pending).catch(()=>console.warn('Receipt pending',pending.id));
       const job=nextExecution(store,config);
       if(job){
         try{await submitStore(job.result?.verdict==='review'?'request':'execute',job.id,true);}
