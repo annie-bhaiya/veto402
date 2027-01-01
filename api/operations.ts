@@ -1,4 +1,4 @@
-import type { Express, Response } from 'express';
+import type { Express, Request, RequestHandler, Response } from 'express';
 import { randomUUID } from 'node:crypto';
 import type { ScanStore } from './store.js';
 
@@ -32,7 +32,22 @@ export function migrate(store:ScanStore){
 }
 export function audit(store:ScanStore,res:Response,action:string,subject:string,detail:object={}){
   store.db.prepare('INSERT INTO events(actor,action,subject,at,request,detail) VALUES(?,?,?,?,?,?)')
-    .run(res.locals.user?.id??res.locals.agent?.keyId??'system',action,subject,new Date().toISOString(),res.locals.requestId,JSON.stringify(detail));
+    .run(res.locals.user?.id??res.locals.agent?.keyId??'system',action,subject,new Date().toISOString(),res.locals.requestId,JSON.stringify({reason:res.locals.changeReason??action,...detail,workspace},(_key,value)=>
+      typeof value==='string'?value.replace(/veto_(?:live|test)_[\w-]{43}|Bearer\s+[^\s]+|\b[\w-]{43}\b/gi,'[redacted]'):value));
+}
+// Keep both authorization and the event inside the write lock. Never return a
+// credential or acknowledge a change before SQLite has committed it.
+export function administrativeWrite(store:ScanStore,
+  work:(req:Request,res:Response)=>{status:number;body:unknown}):RequestHandler {
+  return (req,res)=>{
+    const result=store.immediate(()=>{
+      const actor=res.locals.user;
+      if(store.db.prepare('SELECT role FROM members WHERE id=?').get(actor.id)?.role!==actor.role)
+        return {status:403,body:{error:'Membership changed. Sign in again.'}};
+      return work(req,res);
+    });
+    res.status(result.status).json(result.body);
+  };
 }
 export function installOperations(app:Express,store:ScanStore){
   migrate(store);
@@ -54,6 +69,7 @@ export function installOperations(app:Express,store:ScanStore){
   app.use((req,res,next)=>{
     const id=randomUUID(),start=Date.now();
     res.locals.requestId=id;
+    res.locals.changeReason=req.get('X-Change-Reason')?.trim().slice(0,150)||undefined;
     res.set({'X-Request-ID':id,'X-API-Version':'1','X-Build-ID':buildId,'Cache-Control':'no-store','Referrer-Policy':'no-referrer'});
     if(req.path==='/health'||req.path==='/ready')return next();
     stats.requests++;

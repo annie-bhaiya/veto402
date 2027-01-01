@@ -2,7 +2,7 @@ import type {Express,RequestHandler} from 'express';
 import type {ScanStore,Scan} from './store.js';
 import type {Settings} from './config.js';
 import {view} from './broker.js';
-import {audit,paused} from './operations.js';
+import {administrativeWrite,audit,paused} from './operations.js';
 
 export function activity(app:Express,store:ScanStore,config:Settings,auth:RequestHandler){
   const db=store.db;
@@ -43,16 +43,17 @@ export function activity(app:Express,store:ScanStore,config:Settings,auth:Reques
       WHERE reason IS NOT NULL ORDER BY s.rowid DESC LIMIT 8`).all(now,Math.floor(now/1000),new Date(now).toISOString(),new Date(now+60000).toISOString());
     res.json({count,alerts});
   });
-  app.post('/operator/reviews/:id/assign',auth,(req,res)=>{
+  app.post('/operator/reviews/:id/assign',auth,administrativeWrite(store,(req,res)=>{
     const id=String(req.params.id),user=req.body?.assignee;
     if(store.get(id)?.execution!=='awaiting review'||typeof user!=='string'||!db.prepare('SELECT id FROM members WHERE id=?').get(user)){
-      res.status(409).json({error:'Select an outstanding review and an active member.'});return;
+      return {status:409,body:{error:'Select an outstanding review and an active member.'}};
     }
+    const before=db.prepare('SELECT assignee,due FROM assignments WHERE scan=?').get(id)??null;
     const due=Date.now()+86400000;
     db.prepare('INSERT OR REPLACE INTO assignments VALUES(?,?,?)').run(id,user,due);
-    audit(store,res,'assign',id,{user,due});
-    res.json({user,due});
-  });
+    audit(store,res,'assign',id,{before,after:{assignee:user,due}});
+    return {status:200,body:{user,due}};
+  }));
   app.get('/operator/history',auth,(req,res)=>{
     const where=['s.rowid < ?'];
     const args:(string|number)[]=[Number(req.query.before)||Number.MAX_SAFE_INTEGER];

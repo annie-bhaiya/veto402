@@ -236,3 +236,27 @@ test('a missing transaction retains its reservation and distinguishes consumed n
     assert.equal(store.pendingExecution().length,1);
   }finally{store.close();}
 });
+
+test('administrative writes roll back on audit failure and never log credentials',async t=>{
+  const f=await fixture(); t.after(f.close);
+  const db=f.store.db;
+  const agent=await (await f.admin('agents',{name:'Operations'})).json();
+  const path='agents/'+agent.id+'/keys';
+  db.exec("CREATE TRIGGER audit_outage BEFORE INSERT ON events BEGIN SELECT RAISE(ABORT,'offline'); END");
+  assert.equal((await f.admin(path,{name:'Test'})).status,503);
+  assert.equal(db.prepare('SELECT count(*) AS n FROM developer_keys').get()?.n,0);
+  assert.equal((await f.admin('team/invite',{role:'admin'})).status,503);
+  assert.equal(db.prepare('SELECT count(*) AS n FROM invitations').get()?.n,0);
+  db.exec('DROP TRIGGER audit_outage');
+  const key=await (await f.admin(path,{name:'Test'})).json();
+  const response=await f.request('owner','/operator/keys/'+key.id,undefined,'DELETE');
+  assert.equal(response.status,200);
+  const events=(await (await f.admin('team')).json()).events;
+  assert.equal(events[0].request,response.headers.get('x-request-id'));
+  const detail=JSON.parse(events[0].detail);
+  assert.ok(detail.workspace);
+  assert.equal(detail.before.agentId,agent.id);
+  assert.ok(detail.after.revokedAt);
+  assert.ok(!JSON.stringify(events).includes(key.secret));
+  assert.throws(()=>db.exec("DELETE FROM events"),/Append only/);
+});

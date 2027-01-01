@@ -1,4 +1,4 @@
-import {audit,paused,production} from './operations.js';
+import {administrativeWrite,audit,paused,production} from './operations.js';
 import {selected} from './networks.js';
 import {policyFor,policyCheck,policySchema,validatePolicy,submissionError} from './policy.js';
 import {createHash,randomBytes} from 'node:crypto';
@@ -42,15 +42,15 @@ export function installAgents(app:Express,store:ScanStore,config:Settings,operat
     const proposals=db.prepare("SELECT * FROM policy_proposals WHERE expires>?").all(Date.now());
     res.json({proposals:proposals.map(p=>({agentId:p.agentId,author:p.author,expires:p.expires,draft:JSON.parse(String(p.body))})),agents:agents.map(a=>({...a,active:!!a.active,policy:policyFor(store,config,String(a.id))})),keys});
   });
-  app.put('/operator/agents/:id/policy',operator,(req,res)=>{
+  app.put('/operator/agents/:id/policy',operator,administrativeWrite(store,(req,res)=>{
     const input=policySchema.safeParse(req.body);
-    if(!input.success){res.status(400).json({error:'Use whole non-negative amounts in wei.'});return;}
+    if(!input.success){return {status:400,body:{error:'Use whole non-negative amounts in wei.'}};}
     const error=validatePolicy(config,input.data);
-    if(error){res.status(400).json({error});return;}
+    if(error){return {status:400,body:{error}};}
     const id=String(req.params.id);
     const current=policyFor(store,config,id);
-    if(!db.prepare('SELECT id FROM agents WHERE id=?').get(id)){res.status(404).json({error:'Agent not found.'});return;}
-    if(current.revision!==input.data.revision){res.status(409).json({error:'Policy changed. Refresh before editing.'});return;}
+    if(!db.prepare('SELECT id FROM agents WHERE id=?').get(id)){return {status:404,body:{error:'Agent not found.'}};}
+    if(current.revision!==input.data.revision){return {status:409,body:{error:'Policy changed. Refresh before editing.'}};}
     const body=JSON.stringify({...input.data,revision:current.revision+1});
     const increase=(!current.automation&&input.data.automation)||
       (['daily','maximum','reviewAbove'] as const).some(field=>BigInt(input.data[field])>BigInt(current[field]));
@@ -59,64 +59,68 @@ export function installAgents(app:Express,store:ScanStore,config:Settings,operat
       const actor=res.locals.user.id;
       if(req.get('X-Approve-Policy')==='true'){
         if(!existing||existing.author===actor||existing.body!==JSON.stringify(input.data)){
-          res.status(409).json({error:'A different administrator must approve the unchanged, active proposal.'});return;
+          return {status:409,body:{error:'A different administrator must approve the unchanged, active proposal.'}};
         }
         audit(store,res,'approve policy',id,{author:existing.author,revision:current.revision});
       }else{
         db.prepare('INSERT OR REPLACE INTO policy_proposals VALUES(?,?,?,?)').run(id,actor,JSON.stringify(input.data),Date.now()+86400000);
         audit(store,res,'propose policy',id,{before:current,after:input.data});
-        res.status(202).json({pending:true});return;
+        return {status:202,body:{pending:true}};
       }
     }
     const saved=db.prepare(`INSERT INTO agent_policy VALUES(?,?) ON CONFLICT(agentId) DO UPDATE
       SET body=excluded.body WHERE json_extract(agent_policy.body,'$.revision')=?`).run(id,body,current.revision);
-    if(!saved.changes){res.status(409).json({error:'Policy changed. Refresh before editing.'});return;}
+    if(!saved.changes){return {status:409,body:{error:'Policy changed. Refresh before editing.'}};}
     db.prepare('DELETE FROM policy_proposals WHERE agentId=?').run(id);
     audit(store,res,'policy',id,{before:current,after:JSON.parse(body)});
-    res.json(policyFor(store,config,id));
-  });
-  app.post('/operator/agents',operator,(req,res)=>{
+    return {status:200,body:policyFor(store,config,id)};
+  }));
+  app.post('/operator/agents',operator,administrativeWrite(store,(req,res)=>{
     const input=named.safeParse(req.body);
-    if(!input.success){res.status(400).json({error:'Enter an agent name of 1 to 64 printable characters.'});return;}
+    if(!input.success){return {status:400,body:{error:'Enter an agent name of 1 to 64 printable characters.'}};}
     const agent={id:id(),name:input.data.name,active:true,createdAt:now()};
     const result=db.prepare('INSERT OR IGNORE INTO agents VALUES(?,?,1,?)').run(agent.id,agent.name,agent.createdAt);
-    if(!result.changes){res.status(409).json({error:'An agent already uses that name.'});return;}
+    if(!result.changes){return {status:409,body:{error:'An agent already uses that name.'}};}
     audit(store,res,'register',agent.id,{name:agent.name});
-    res.status(201).json(agent);
-  });
-  app.patch('/operator/agents/:id',operator,(req,res)=>{
+    return {status:201,body:agent};
+  }));
+  app.patch('/operator/agents/:id',operator,administrativeWrite(store,(req,res)=>{
     const input=status.safeParse(req.body);
-    if(!input.success){res.status(400).json({error:'Choose an active or paused state.'});return;}
+    if(!input.success){return {status:400,body:{error:'Choose an active or paused state.'}};}
+    const previous=db.prepare('SELECT active FROM agents WHERE id=?').get(String(req.params.id));
     const result=db.prepare('UPDATE agents SET active=? WHERE id=?').run(Number(input.data.active),String(req.params.id));
-    if(!result.changes){res.status(404).json({error:'Agent not found.'});return;}
-    audit(store,res,'agent status',String(req.params.id),input.data);
-    res.json(input.data);
-  });
-  app.post('/operator/agents/:id/keys',operator,(req,res)=>{
+    if(!result.changes){return {status:404,body:{error:'Agent not found.'}};}
+    audit(store,res,'agent status',String(req.params.id),{before:!!previous?.active,after:input.data.active});
+    return {status:200,body:input.data};
+  }));
+  app.post('/operator/agents/:id/keys',operator,administrativeWrite(store,(req,res)=>{
     const input=named.extend({scopes:z.array(z.enum(['read','simulate','buy','execute'])).max(4).default(['read','simulate']),
       feeBudget:z.string().regex(/^[1-9][0-9]{0,18}$/).optional(),days:z.number().int().min(1).max(365).default(90)}).safeParse(req.body);
-    if(!input.success){res.status(400).json({error:'Enter a key label of 1 to 64 printable characters.'});return;}
+    if(!input.success){return {status:400,body:{error:'Enter a key label of 1 to 64 printable characters.'}};}
     const scopes=[...new Set(['read',...input.data.scopes])].join(',');
-    if(scopes.includes('execute')&&!scopes.includes('buy')){res.status(400).json({error:'Execution requires the key that purchased the check.'});return;}
+    if(scopes.includes('execute')&&!scopes.includes('buy')){return {status:400,body:{error:'Execution requires the key that purchased the check.'}};}
     if((scopes.includes('buy')||scopes.includes('execute'))&&!['owner','admin'].includes(res.locals.user.role)){
-      res.status(403).json({error:'An administrator must issue paid or execution credentials.'});return;
+      return {status:403,body:{error:'An administrator must issue paid or execution credentials.'}};
     }
     const expiresAt=new Date(Date.now()+86400000*input.data.days).toISOString();
     const secret=(selected.live?'veto_live_':'veto_test_')+randomBytes(32).toString('base64url');
     const keyId=id();
+    const feeBudget=input.data.feeBudget??String(BigInt(config.fee)*100n);
     const result=db.prepare(`INSERT INTO developer_keys(id,agentId,name,digest,prefix,createdAt,scopes,expiresAt,feeBudget)
       SELECT ?,id,?,?,?,?,?,?,? FROM agents WHERE id=? AND active=1`)
-      .run(keyId,input.data.name,hash(secret),secret.slice(0,18),now(),scopes,expiresAt,input.data.feeBudget??String(BigInt(config.fee)*100n),String(req.params.id));
-    if(!result.changes){res.status(409).json({error:'Select an active agent to issue a key.'});return;}
-    audit(store,res,'issue key',keyId,{agent:req.params.id,scopes,expiresAt});
-    res.status(201).json({id:keyId,secret,scopes,expiresAt});
-  });
-  app.delete('/operator/keys/:id',operator,(req,res)=>{
-    const result=db.prepare('UPDATE developer_keys SET revokedAt=? WHERE id=? AND revokedAt IS NULL').run(now(),String(req.params.id));
-    if(!result.changes){res.status(404).json({error:'Key unavailable or already revoked.'});return;}
-    audit(store,res,'revoke key',String(req.params.id));
-    res.json({revoked:true});
-  });
+      .run(keyId,input.data.name,hash(secret),secret.slice(0,18),now(),scopes,expiresAt,feeBudget,String(req.params.id));
+    if(!result.changes){return {status:409,body:{error:'Select an active agent to issue a key.'}};}
+    audit(store,res,'issue key',keyId,{before:null,after:{agent:req.params.id,scopes,expiresAt,feeBudget}});
+    return {status:201,body:{id:keyId,secret,scopes,expiresAt}};
+  }));
+  app.delete('/operator/keys/:id',operator,administrativeWrite(store,(req,res)=>{
+    const before=db.prepare('SELECT agentId,scopes,expiresAt,feeBudget FROM developer_keys WHERE id=? AND revokedAt IS NULL').get(String(req.params.id));
+    const revokedAt=now();
+    const result=db.prepare('UPDATE developer_keys SET revokedAt=? WHERE id=? AND revokedAt IS NULL').run(revokedAt,String(req.params.id));
+    if(!result.changes){return {status:404,body:{error:'Key unavailable or already revoked.'}};}
+    audit(store,res,'revoke key',String(req.params.id),{before,after:{revokedAt}});
+    return {status:200,body:{revoked:true}};
+  }));
   function canCharge(keyId?:string, agentId?:string){
     const ceiling=process.env.VETO_DAILY_TINYBARS;
     if (!!keyId !== !!agentId) return false;

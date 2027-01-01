@@ -2,7 +2,7 @@ import type {Express,RequestHandler} from 'express';
 import {createHash,randomBytes} from 'node:crypto';
 import {z} from 'zod';
 import type {ScanStore} from './store.js';
-import {audit,workspace} from './operations.js';
+import {administrativeWrite,audit,workspace} from './operations.js';
 
 export const inviteHash=(code:string)=>createHash('sha256').update(code).digest('hex');
 const role=z.enum(['admin','developer','operator','approver','auditor']);
@@ -14,43 +14,41 @@ export function team(app:Express,store:ScanStore,auth:RequestHandler){
       invites:role==='owner'?db.prepare('SELECT digest,role,expires FROM invitations WHERE expires>?').all(Date.now()):[],
       events:['owner','admin','auditor'].includes(role)?db.prepare('SELECT * FROM events ORDER BY seq DESC LIMIT 100').all():[]});
   });
-  app.post('/operator/team/invite',auth,(req,res)=>{
+  app.post('/operator/team/invite',auth,administrativeWrite(store,(req,res)=>{
     const parsed=role.safeParse(req.body?.role);
-    if(!parsed.success){res.status(400).json({error:'Select a role.'});return;}
+    if(!parsed.success){return {status:400,body:{error:'Select a role.'}};}
     const code=randomBytes(32).toString('base64url');
     const expires=Date.now()+86400000;
     db.prepare('DELETE FROM invitations WHERE expires<=?').run(Date.now());
     db.prepare('INSERT INTO invitations VALUES(?,?,?)').run(inviteHash(code),parsed.data,expires);
     audit(store,res,'invite',inviteHash(code),{role:parsed.data,expires});
-    res.status(201).json({code,expires});
-  });
-  app.delete('/operator/team/invite/:digest',auth,(req,res)=>{
+    return {status:201,body:{code,expires}};
+  }));
+  app.delete('/operator/team/invite/:digest',auth,administrativeWrite(store,(req,res)=>{
     const digest=String(req.params.digest);
+    const before=db.prepare('SELECT role,expires FROM invitations WHERE digest=?').get(digest);
+    if(!before)return {status:404,body:{error:'Invitation not found.'}};
     db.prepare('DELETE FROM invitations WHERE digest=?').run(digest);
-    audit(store,res,'cancel invite',digest);
-    res.json({ok:true});
-  });
-  app.post('/operator/team/member',auth,(req,res)=>{
+    audit(store,res,'cancel invite',digest,{before,after:null});
+    return {status:200,body:{ok:true}};
+  }));
+  app.post('/operator/team/member',auth,administrativeWrite(store,(req,res)=>{
     const input=z.object({id:z.string().min(1),role:z.union([role,z.literal('remove'),z.literal('owner')]),reason:z.string().trim().min(3).max(150)}).safeParse(req.body);
-    if(!input.success){res.status(400).json({error:'Select a member and give a reason.'});return;}
+    if(!input.success){return {status:400,body:{error:'Select a member and give a reason.'}};}
     const {id,role:after,reason}=input.data;
     const before=db.prepare('SELECT role FROM members WHERE id=?').get(id)?.role;
-    if(!before||before==='owner'||id===res.locals.user.id){res.status(409).json({error:'Select another active member. Transfer ownership before removing an owner.'});return;}
-    db.exec('BEGIN IMMEDIATE');
-    try{
-      db.prepare('DELETE FROM policy_proposals WHERE author=?').run(id);
-      if(after==='owner'){
-        db.prepare("UPDATE members SET role='admin' WHERE id=?").run(res.locals.user.id);
-        db.exec('DELETE FROM invitations');
-      }
-      if(after==='remove'){
-        db.prepare('DELETE FROM members WHERE id=?').run(id);
-        db.prepare('DELETE FROM operator_links WHERE user_id=?').run(id);
-        db.prepare('DELETE FROM assignments WHERE assignee=?').run(id);
-      }else db.prepare('UPDATE members SET role=? WHERE id=?').run(after,id);
-      audit(store,res,'membership',id,{before,after,reason});
-      db.exec('COMMIT');
-    }catch(e){db.exec('ROLLBACK');throw e;}
-    res.json({ok:true});
-  });
+    if(!before||before==='owner'||id===res.locals.user.id){return {status:409,body:{error:'Select another active member. Transfer ownership before removing an owner.'}};}
+    db.prepare('DELETE FROM policy_proposals WHERE author=?').run(id);
+    if(after==='owner'){
+      db.prepare("UPDATE members SET role='admin' WHERE id=?").run(res.locals.user.id);
+      db.exec('DELETE FROM invitations');
+    }
+    if(after==='remove'){
+      db.prepare('DELETE FROM members WHERE id=?').run(id);
+      db.prepare('DELETE FROM operator_links WHERE user_id=?').run(id);
+      db.prepare('DELETE FROM assignments WHERE assignee=?').run(id);
+    }else db.prepare('UPDATE members SET role=? WHERE id=?').run(after,id);
+    audit(store,res,'membership',id,{before,after,reason});
+    return {status:200,body:{ok:true}};
+  }));
 }

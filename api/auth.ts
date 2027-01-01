@@ -64,22 +64,22 @@ export function installAuth(app:Express,store:ScanStore,operator:string|undefine
     if(!user.recent){res.status(403).json({mfa:true,error:'Confirm your authenticator code.'});return;}
     if(!user.linked && req.body?.code!==undefined){
       const code=typeof req.body.code==='string'?req.body.code:'';
-      const owner=db.prepare("SELECT id FROM members WHERE role='owner'").get();
-      const bootstrap=(!owner||owner.id===user.id)&&matches(code,operator)&&
-        (owner?.id===user.id||!(production||process.env.VETO_OWNER_ID)||user.id===process.env.VETO_OWNER_ID);
-      const invitation=db.prepare('SELECT role FROM invitations WHERE digest=? AND expires>?').get(inviteHash(code),Date.now());
-      if(!bootstrap&&(!invitation||owner?.id===user.id)){
-        res.status(403).json({error:'Use an unused workspace invitation or ask the owner for a new one.'});return;
-      }
-      db.exec('BEGIN IMMEDIATE');
-      try{
+      const linked=store.immediate(()=>{
+        const owner=db.prepare("SELECT id FROM members WHERE role='owner'").get();
+        const bootstrap=(!owner||owner.id===user.id)&&matches(code,operator)&&
+          (owner?.id===user.id||!(production||process.env.VETO_OWNER_ID)||user.id===process.env.VETO_OWNER_ID);
+        const invitation=db.prepare('SELECT role FROM invitations WHERE digest=? AND expires>?').get(inviteHash(code),Date.now());
+        if(!bootstrap&&(!invitation||owner?.id===user.id)){
+          return false;
+        }
         const role=bootstrap?'owner':String(invitation!.role);
         if(!bootstrap)db.prepare('DELETE FROM invitations WHERE digest=?').run(inviteHash(code));
         db.prepare('INSERT OR REPLACE INTO operator_links VALUES(?,?)').run(user.id,proof(user.id));
         db.prepare('INSERT OR REPLACE INTO members VALUES(?,?,?)').run(user.id,role,new Date().toISOString());
         audit(store,res,'join',user.id,{role});
-        db.exec('COMMIT');
-      }catch(e){db.exec('ROLLBACK');throw e;}
+        return true;
+      });
+      if(!linked){res.status(403).json({error:'Use an unused workspace invitation or ask the owner for a new one.'});return;}
       user.linked=true;
     }
     res.json({linked:user.linked});
