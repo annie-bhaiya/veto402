@@ -30,6 +30,31 @@ async function fixture(){
   return {store,config,request,admin,operator,close(){server.close();store.close();}};
 }
 
+test('supplier preview binds the current policy and recipient without reserving funds',async t=>{
+  const f=await fixture();t.after(f.close);
+  const recipient=payload.account;
+  Object.assign(f.config,{recipient,rpc:undefined});
+  const agent=await (await f.admin('agents',{name:'Supplier'})).json();
+  const key=async(scope:string)=>(await (await f.admin('agents/'+agent.id+'/keys',{
+    name:'Preview '+scope,scopes:[scope],days:1})).json()).secret;
+  const secret=await key('simulate');
+  const op={version:1,route:'treasury',operationId:crypto.randomUUID(),recipient,payload,
+    expiresAt:Math.floor(Date.now()/1000)+120,policyRevision:0};
+  const run=(body:object,token=secret)=>f.request(token,'/developer/operations/preflight',body);
+  assert.equal((await run(op,await key('read'))).status,403);
+  for(const change of [{recipient:payload.target},{policyRevision:1},{expiresAt:1},
+    {payload:{...payload,calldata:'0x'}}])assert.equal((await run({...op,...change})).status,409);
+  for(const change of [{route:'vault'},{payload:{...payload,chainId:1}}])
+    assert.equal((await run({...op,...change})).status,400);
+  const response=await run(op);
+  assert.equal(response.status,200);
+  const body=await response.json();
+  assert.equal(body.digest,transactionDigest(payload));
+  assert.equal(body.authorized,false);
+  assert.equal(body.preview.route,'blocked');
+  assert.equal(f.store.list().length,0);
+});
+
 test('ownership, invitation expiry, single use, offboarding and role checks',async t=>{
   const f=await fixture();t.after(f.close);
   const invite=async()=> (await f.admin('team/invite',{role:'auditor'})).json();

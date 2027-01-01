@@ -1,5 +1,19 @@
 # veto402
 
+### Treasury operation preview
+
+POST `/developer/operations/preflight` with a simulate-scoped bearer key.
+Send JSON containing `version: 1`, `route: "treasury"`, an opaque UUID
+`operationId`, Unix-seconds `expiresAt` within five minutes, numeric
+`policyRevision`, fixed supplier `recipient` and the usual `payload`
+(chainId, account, target, calldata, value in decimal wei). Read the current
+configuration from `/developer/me`. A 409 requires a fresh preview.
+Inspect `preview.route` and `preview.simulation` even on HTTP 200.
+This operation never charges, queues or signs. Its digest covers only the
+transaction fields. Retain the full request for approval and recheck before
+any paid action. The original `/developer/preflight` remains available.
+
+
 **Pilot setup** · [Operating guide](PILOT.md) · [Release checklist](PRODUCTION-READINESS.md) · [Developer API](web/public/openapi.json)
 
 Run `npm ci` and `npm run sandbox` on Node 24 for a fresh fixture workspace. Use only this repository’s SDK archive. The npm registry name belongs to another project.

@@ -6,7 +6,7 @@ import type {Express,RequestHandler} from 'express';
 import {view,paymentConfigured as paymentReady} from './broker.js';
 import {z} from 'zod';
 import type {Settings} from './config.js';
-import {payloadSchema,relaySelector} from './model.js';
+import {address,payloadSchema,relaySelector,transactionDigest} from './model.js';
 import type {ScanStore} from './store.js';
 import {particlePreflight} from './treasury.js';
 
@@ -170,6 +170,31 @@ export function installAgents(app:Express,store:ScanStore,config:Settings,operat
     res.json(await particlePreflight(settings,parsed.data));
   };
   app.post('/developer/preflight',developer,preflight);
+  const supplierPreview=z.strictObject({
+    version:z.literal(1),route:z.literal('treasury'),operationId:z.string().uuid(),
+    expiresAt:z.number().int().positive(),policyRevision:z.number().int().nonnegative(),
+    recipient:address,payload:payloadSchema,
+  });
+  app.post('/developer/operations/preflight',developer,async(req,res)=>{
+    res.set('Cache-Control','no-store');
+    const parsed=supplierPreview.safeParse(req.body);
+    if(!parsed.success){res.status(400).json({error:'Invalid treasury operation.'});return;}
+    const op=parsed.data;
+    const agent=res.locals.agent;
+    const valid=()=>{
+      const now=Math.floor(Date.now()/1000);
+      const check=policyCheck(store,config,agent.id,op.payload);
+      if(op.expiresAt<=now || op.expiresAt>now+300 || op.recipient!==config.recipient ||
+        check.error || check.policy.revision!==op.policyRevision ||
+        authenticate(req.get('authorization'),'simulate')?.keyId!==agent.keyId) return;
+      return check.settings;
+    };
+    const settings=valid();
+    if(!settings){res.status(409).json({error:'Refresh the operation and supplier policy.'});return;}
+    const preview=await particlePreflight(settings,op.payload);
+    if(!valid()){res.status(409).json({error:'Operation expired or policy changed.'});return;}
+    res.json({...op,digest:transactionDigest(op.payload),preview,authorized:false});
+  });
   app.post('/operator/agents/:id/preflight',operator,(req,res,next)=>{
     const agent=db.prepare('SELECT id,active FROM agents WHERE id=?').get(String(req.params.id));
     if(!agent?.active){res.status(409).json({error:'Choose an active agent or resume it in Agents.'});return;}
