@@ -92,3 +92,11 @@ After 12 unresolved background settlement passes the reconciler defers the recor
 - Public evidence includes transaction references, amounts, fee data, digests and verdicts. Avoid personal data in public records. Never include keys, session tokens, owner codes or full scan references in issue reports. Browser wallet history retains 25 hashes per address and chain until cleared. Administrative history is append-only within the app. Host administrators can still access the database. External retention and deletion policy requires owner approval.
 
 For non-sensitive integration problems use the [repository issue tracker](https://github.com/annie-bhaiya/veto402/issues) once enabled. Send private incidents through an owner-approved confidential channel. The public support mailbox, service status URL and contractual support hours are pending.
+
+## Emergency stop drill (46)
+
+A linked workspace owner with recent verification can send PUT /api/operator/team/pauses with a JSON body such as
+`{"action":"fees","paused":true,"reason":"Provider outage drill"}`.
+Repeat for signing and broadcast. Check the effective flags in GET /api/operator/status. Each changed flag creates an audit event. The API and worker must use the same SQLite file and release. A stop survives restart. Removing a database stop cannot lift an environment or sandbox restriction.
+
+The fee stop suspends new charges and economic reconciliation. Signing stops new treasury preparation. Broadcast stops sending stored transactions. Stop both treasury actions during an incident. An operation already handed to a provider can complete. Existing on-chain reviews remain under wallet control. Receipt tracking continues. Review queued requests, outstanding hashes, external receipts and signer nonces before requesting a resume with paused set to false. Never resubmit through a different signer.

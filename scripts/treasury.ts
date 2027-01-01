@@ -14,6 +14,13 @@ import { explorer, getClient, metaData, wallet, type Signer } from './chain.js';
 const config = settings();
 const [command, arg, supplied] = process.argv.slice(2);
 if(command!=='worker'&&(paused('signing')||paused('broadcast')))throw Error('Treasury actions paused');
+function assertManualActionsEnabled(){
+  const store=new ScanStore(config.state);
+  try{
+    migrate(store);
+    if(paused('signing',store)||paused('broadcast',store))throw Error('Treasury actions paused');
+  }finally{store.close();}
+}
 const client = getClient();
 const rpc = requiredRpc();
 const treasury = address.parse(required('TREASURY_ACCOUNT'));
@@ -77,7 +84,7 @@ async function submitStore(mode: 'execute'|'request',reference=arg,automatic=fal
         account:treasury,value:BigInt(payload.value)});
       await client.call({account:signer.account.address,to:treasury,data,gas});
       const transaction = await signer.prepareTransactionRequest({to:treasury, data, gas});
-      if(paused('signing'))throw Error('Signing paused');
+      if(paused('signing',store))throw Error('Signing paused');
       raw = await signer.signTransaction(transaction);
       hash = keccak256(raw);
       // Recheck after RPC calls under the SQLite write lock before reserving any budget.
@@ -94,7 +101,7 @@ async function submitStore(mode: 'execute'|'request',reference=arg,automatic=fal
     const mined = await client.getTransactionReceipt({hash}).catch(() => null);
     if (!mined) {
       if (Date.now() >= Date.parse(scan.result?.expiresAt ?? '')) throw new Error('Original clearance expired. The stored hash remains available for receipt reconciliation.');
-      if(paused('broadcast'))throw Error('Broadcast paused');
+      if(paused('broadcast',store))throw Error('Broadcast paused');
       try {
         await client.sendRawTransaction({serializedTransaction:raw as Parameters<typeof client.sendRawTransaction>[0]['serializedTransaction']});
         store.change(scan.id,row=>({...row,broadcastAt:new Date().toISOString()}));
@@ -145,6 +152,7 @@ if(command==='worker'){
   }
   const functionName = command === 'approve' ? 'approveTimeLockExecution' : 'cancelTimeLockExecution';
   const {request} = await client.simulateContract({address:treasury,abi:accountAbi,functionName,args:[BigInt(arg)],account:reviewer.account});
+  assertManualActionsEnabled();
   const hash = await reviewer.writeContract(request);
   console.log('Review transaction:',explorer(hash));
   const receipt = await receiptFor(client, hash);
@@ -181,6 +189,7 @@ if(command==='worker'){
     : await preparePayout(payload,agent);
   const sender = review ? agent : submitter;
   if (!reject && !over) await client.call({account:sender.account.address,to:treasury,data,gas});
+  assertManualActionsEnabled();
   const hash = await sender.sendTransaction({to:treasury,data,gas});
   console.log('Demo transaction:',explorer(hash));
   const receipt = await receiptFor(client,hash);

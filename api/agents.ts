@@ -158,7 +158,7 @@ export function installAgents(app:Express,store:ScanStore,config:Settings,operat
   };
   app.get('/developer/me',developer,(_req,res)=>res.json({
     ...res.locals.agent,policy:policyFor(store,config,res.locals.agent.id),chainId:selected.info.id,chainName:selected.info.name,network:selected.network,account:config.treasury??null,target:config.target??null,
-    calldata:relaySelector,broker:config.broker??null,fee:config.fee,acceptsPayments:paymentReady(config),
+    calldata:relaySelector,broker:config.broker??null,fee:config.fee,acceptsPayments:paymentReady(config,store),
   }));
   const preflight:RequestHandler=async(req,res)=>{
     const parsed=payloadSchema.safeParse(req.body);
@@ -206,7 +206,7 @@ export function installAgents(app:Express,store:ScanStore,config:Settings,operat
     next();
   },preflight);
   app.post('/developer/executions/:id',developer,(req,res)=>{
-    if(paused('signing')||paused('broadcast')){res.status(503).json({error:'Execution paused.'});return;}
+    if(paused('signing',store)||paused('broadcast',store)){res.status(503).json({error:'Execution paused.'});return;}
     const agent=res.locals.agent;
     let reason='';
     const scan=store.change(String(req.params.id),row=>{

@@ -42,13 +42,14 @@ export function buildApp(config: Settings, store: ScanStore,verify=verifySession
     const resource = new x402ResourceServer(new HTTPFacilitatorClient({url:config.facilitator, timeoutMs:7500}))
       .register(network, new ExactHederaScheme())
       .onBeforeSettle(async ({paymentPayload, requirements}) => {
-        if(paused('fees'))return {abort:true,reason:'Paid checks paused'};
+        if(paused('fees',store))return {abort:true,reason:'Paid checks paused'};
         const context = session.getStore();
         if (!context) return {abort:true, reason:'Missing scan request'};
         let candidate: string;
         try { candidate = paymentCandidate(paymentPayload.payload, requirements.payTo, requirements.amount); }
         catch { return {abort:true, reason:'Payment cannot be reconciled'}; }
         return store.immediate(() => {
+          if(paused('fees',store))return {abort:true as const,reason:'Paid checks paused'};
           const check = context.agentId ? policyCheck(store,config,context.agentId,context.payload) : null;
           if (check?.error) return {abort:true as const, reason:check.error};
           if (!agents.canCharge(context.keyId,context.agentId)) {
@@ -76,7 +77,7 @@ export function buildApp(config: Settings, store: ScanStore,verify=verifySession
         description:'veto402 '+selected.info.name+' transaction risk scan',
         mimeType:'application/json',
         unpaidResponseBody:() => ({contentType:'application/json',
-          body:{status:'payment required', providerConfigured:paymentConfigured(config)}}),
+          body:{status:'payment required', providerConfigured:paymentConfigured(config,store)}}),
         settlementFailedResponseBody:() => ({contentType:'application/json',
           body:{status:'settlement unavailable', scanId:session.getStore()?.id}}),
       },
@@ -88,10 +89,10 @@ export function buildApp(config: Settings, store: ScanStore,verify=verifySession
   app.get('/ready', (_req,res) => {
     store.ready();
     res.json({status:'ready',buildId:process.env.VETO_BUILD_ID??'development',apiVersion:1,
-      capabilities:{authConfigured:!!config.operator,rpcConfigured:!!config.rpc,paidConfigured:paymentConfigured(config),sandbox}});
+      capabilities:{authConfigured:!!config.operator,rpcConfigured:!!config.rpc,paidConfigured:paymentConfigured(config,store),sandbox}});
   });
   app.get('/config', (_req,res) => res.json({
-    sandbox,workspace,chainId:selected.info.id,chainName:selected.info.name,network, asset, fee:config.fee, broker:config.broker ?? null, acceptsPayments:paymentConfigured(config),
+    sandbox,workspace,chainId:selected.info.id,chainName:selected.info.name,network, asset, fee:config.fee, broker:config.broker ?? null, acceptsPayments:paymentConfigured(config,store),
     account:config.treasury ?? null, target:config.target ?? null, deniedTarget:config.deniedTarget ?? null,
     agent:config.agent ?? null, selector:relaySelector,
     sampleValue:config.reviewAbove === '0' ? '1' : (config.reviewAbove ?? '1'),
@@ -153,13 +154,13 @@ export function buildApp(config: Settings, store: ScanStore,verify=verifySession
       return;
     }
     if(!agents.canCharge(agent?.keyId,agent?.id)){res.status(409).json({error:'Daily check budget exhausted.'});return;}
-    if(paused('fees')){res.status(503).json({error:'Paid scans are paused.'});return;}
+    if(paused('fees',store)){res.status(503).json({error:'Paid scans are paused.'});return;}
     if(production&&!agent){res.status(401).json({error:'Use an agent key for paid scans.'});return;}
     if(agent){
       const {error}=policyCheck(store,config,agent.id,parsed.data);
       if(error){res.status(409).json({error});return;}
     }
-    if (!pay || ((req.get('payment-signature') || req.get('x-payment')) && !paymentConfigured(config))) {
+    if (!pay || ((req.get('payment-signature') || req.get('x-payment')) && !paymentConfigured(config,store))) {
       res.status(503).json({error:'Paid scanning is unavailable until the broker, provider, and audit topic are configured'});
       return;
     }

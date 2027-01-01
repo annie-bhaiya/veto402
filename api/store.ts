@@ -65,6 +65,10 @@ export class ScanStore {
       throw Error('This database belongs to another network pair. Use a separate STATE_PATH.');
     }
     this.db.exec(`PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA busy_timeout = 5000;
+      CREATE TABLE IF NOT EXISTS emergency_stops(
+        action TEXT PRIMARY KEY CHECK(action IN ('fees','signing','broadcast')),
+        actor TEXT NOT NULL, changedAt TEXT NOT NULL
+      );
       CREATE TABLE IF NOT EXISTS retries(scan TEXT,kind TEXT,due INTEGER,attempts INTEGER,PRIMARY KEY(scan,kind));
       CREATE TABLE IF NOT EXISTS agent_policy(agentId TEXT PRIMARY KEY,body TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS scans (

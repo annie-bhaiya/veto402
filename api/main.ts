@@ -39,7 +39,7 @@ function serveDashboard(directory: string) {
 const worker = reconciliationWorker(store,
   scan => reconcileExecution(config, store, scan),
   id => broker.run(id),
-  () => paused('fees'),
+  () => paused('fees',store),
 );
 const timer = setInterval(worker.tick, 6000);
 timer.unref();

@@ -50,7 +50,7 @@ export function policyCheck(store:ScanStore,config:Settings,agentId:string,paylo
 }
 
 export function submissionError(store:ScanStore,config:Settings,scan:Scan,automated:boolean){
-  if(paused('signing')||paused('broadcast'))return 'Execution paused.';
+  if(paused('signing',store)||paused('broadcast',store))return 'Execution paused.';
   const limit=process.env.VETO_WORKSPACE_DAILY_WEI;
   if(limit){
     const rows=store.db.prepare("SELECT body FROM scans WHERE json_extract(body,'$.execution') IN ('pending','awaiting review','executed')").all();
@@ -80,7 +80,7 @@ export function submissionError(store:ScanStore,config:Settings,scan:Scan,automa
 }
 
 export function nextExecution(store:ScanStore,config:Settings){
-  if(paused('signing')||paused('broadcast')||store.pendingExecution().length)return;
+  if(paused('signing',store)||paused('broadcast',store)||store.pendingExecution().length)return;
   const rows=store.db.prepare(`SELECT id FROM scans WHERE json_extract(body,'$.execution')='unsubmitted'
     AND json_extract(body,'$.queuedAt') IS NOT NULL AND json_extract(body,'$.queueError') IS NULL
     ORDER BY json_extract(body,'$.queuedAt') LIMIT 50`).all();

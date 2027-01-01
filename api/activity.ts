@@ -23,7 +23,7 @@ export function activity(app:Express,store:ScanStore,config:Settings,auth:Reques
     res.json({resumed:true});
   });
   app.post('/operator/review-intent',auth,(req,res)=>{
-    if(paused('signing')||paused('broadcast')){res.status(503).json({error:'Signing paused.'});return;}
+    if(paused('signing',store)||paused('broadcast',store)){res.status(503).json({error:'Signing paused.'});return;}
     const {reviewId,approve}=req.body??{};
     if(typeof approve!=='boolean'||typeof reviewId!=='string'||!/^\d{1,78}$/.test(reviewId)){
       res.status(400).json({error:'Select a review and decision.'});return;

@@ -7,7 +7,10 @@ export const buildId=process.env.VETO_BUILD_ID || 'development';
 export const production=process.env.VETO_STAGE==='production';
 export const sandbox=process.env.VETO_SANDBOX==='true'||process.env.VETO_LOCAL_PREVIEW==='1';
 if(sandbox&&(process.env.VETO_HEDERA_NETWORK==='mainnet'||(process.env.VETO_CHAIN_ID&&!['84532','11155111','421614','11155420'].includes(process.env.VETO_CHAIN_ID))))throw Error('Sandbox requires test networks');
-export const paused=(action:'fees'|'signing'|'broadcast')=>sandbox||process.env['VETO_PAUSE_'+action.toUpperCase()]==='true';
+export const pauseActions=['fees','signing','broadcast'] as const;
+export const paused=(action:typeof pauseActions[number],store?:ScanStore)=>
+  sandbox||process.env['VETO_PAUSE_'+action.toUpperCase()]==='true'||
+  !!store?.db.prepare('SELECT 1 FROM emergency_stops WHERE action=?').get(action);
 export function migrate(store:ScanStore){
   const db=store.db;
   db.exec('BEGIN IMMEDIATE');
@@ -85,7 +88,7 @@ export function installOperations(app:Express,store:ScanStore){
     });
     next();
   });
-  return ()=>({...stats,workspace,buildId,version:1,sandbox,paused:{fees:paused('fees'),signing:paused('signing'),broadcast:paused('broadcast')},
+  return ()=>({...stats,workspace,buildId,version:1,sandbox,paused:{fees:paused('fees',store),signing:paused('signing',store),broadcast:paused('broadcast',store)},
     overdueReviews:store.db.prepare("SELECT count(*) AS n FROM assignments a JOIN scans s ON a.scan=s.id WHERE a.due<? AND json_extract(s.body,'$.execution')='awaiting review'").get(Date.now())!.n,
     recentPolicyChanges:store.db.prepare("SELECT count(*) AS n FROM events WHERE action IN ('policy','propose policy') AND at>=?").get(new Date(Date.now()-300000).toISOString())!.n,
     overdue:store.db.prepare("SELECT count(*) AS n FROM retries WHERE kind='economics' AND attempts>=12").get()!.n,

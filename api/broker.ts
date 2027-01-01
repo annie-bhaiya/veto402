@@ -9,8 +9,8 @@ import { asset, basescan, hashscan, transactionLink, type Result } from './model
 import type { Scan, ScanStore } from './store.js';
 import { evaluate } from './treasury.js';
 
-export const paymentConfigured = (config: Settings) =>
-  !paused('fees') && !!(config.broker && config.brokerKey && config.topic && config.providerUrl && config.providerPayTo
+export const paymentConfigured = (config: Settings, store?:ScanStore) =>
+  !paused('fees',store) && !!(config.broker && config.brokerKey && config.topic && config.providerUrl && config.providerPayTo
     && config.providerMax && config.clearanceKey && config.operator
     && config.agent && config.treasury && config.target && config.cap && config.rpc);
 
@@ -19,7 +19,7 @@ export async function purchase(config: Settings, store: ScanStore, scan: Scan) {
   const payer = makePayer(config.broker, config.brokerKey, config.providerPayTo, config.providerMax, {
     network:selected.network,expectedUrl:config.providerUrl, onePayment:true,
     record:candidate => {
-      const saved = store.change(scan.id, row => row.outgoingCandidate ? null : {...row, outgoingCandidate:candidate});
+      const saved = store.change(scan.id, row => paused('fees',store)||row.outgoingCandidate ? null : {...row, outgoingCandidate:candidate});
       if (!saved) throw new Error('A purchase has already been prepared');
     },
   });
@@ -53,15 +53,15 @@ export function createBroker(config: Settings, store: ScanStore, dependencies = 
   const processing = new Map<string, Promise<void>>();
   async function run(id: string) {
     let scan = store.get(id);
-    if (!scan?.incomingCandidate || scan.economicsAudit?.fees !== undefined || paused('fees')) return;
+    if (!scan?.incomingCandidate || scan.economicsAudit?.fees !== undefined || paused('fees',store)) return;
     if (scan.incoming?.fees === undefined) {
       const confirmed = await dependencies.reconcileTransfer(config, scan.incomingCandidate, scan.incoming?.id, scan.incoming?.payer);
       if (!confirmed || confirmed.payer === config.broker) return;
       scan = store.change(id, row => ({...row, incoming:confirmed}))!;
     }
-    if (paused('fees')) return;
+    if (paused('fees',store)) return;
     if (scan.providerState === 'idle') {
-      const claimed = store.change(id, row => row.providerState === 'idle' ? {...row, providerState:'started'} : null);
+      const claimed = store.change(id, row => !paused('fees',store)&&row.providerState === 'idle' ? {...row, providerState:'started'} : null);
       if (!claimed) return;
       try { await dependencies.purchase(config, store, claimed); }
       catch (error) { console.warn('Provider purchase unavailable', id, error instanceof Error ? error.name : 'error'); }
@@ -84,27 +84,29 @@ export function createBroker(config: Settings, store: ScanStore, dependencies = 
       if (result.verdict !== 'blocked' && config.clearanceKey) result.clearance = signClearance(config.clearanceKey, result);
       scan = store.change(id, row => ({...row, result, providerState:'done'}))!;
     }
-    if (paused('fees')) return;
+    if (paused('fees',store)) return;
     if (!scan.audit) {
       const prior = scan.auditCandidate ? await dependencies.recoverHcs(config, scan.auditCandidate) : null;
+      if(paused('fees',store))return;
       const entry = prior ?? await dependencies.publishHcs(config, {...baseAudit(scan), event:'scan'}, (candidate, signed) =>
         !!store.change(id, row => row.auditCandidate ? null : {...row, auditCandidate:candidate,auditSigned:signed}),
-      scan.auditSigned);
+      scan.auditSigned,()=>paused('fees',store));
       if (entry) scan = store.change(id, row => ({...row, audit:entry}))!;
     }
     if (scan.audit && scan.audit.fees === undefined) {
       const entry = await dependencies.recoverHcs(config, scan.audit.id);
       if (entry) scan = store.change(id, row => ({...row, audit:entry}))!;
     }
-    if (!paused('fees') && scan.audit?.fees !== undefined && scan.incoming?.fees !== undefined && !scan.economicsAudit &&
+    if (!paused('fees',store) && scan.audit?.fees !== undefined && scan.incoming?.fees !== undefined && !scan.economicsAudit &&
       (scan.outgoing?.fees !== undefined || !scan.outgoingCandidate)) {
       const knownFees = BigInt(scan.audit.fees) + BigInt(scan.incoming.fees) + BigInt(scan.outgoing?.fees ?? '0');
       const margin = BigInt(scan.incoming.amount) - BigInt(scan.outgoing?.amount ?? '0') - knownFees;
       const prior = scan.economicsAuditCandidate ? await dependencies.recoverHcs(config, scan.economicsAuditCandidate) : null;
+      if(paused('fees',store))return;
       const entry = prior ?? await dependencies.publishHcs(config, {...baseAudit(scan), event:'economics', previous:scan.audit.id,
         knownFees:knownFees.toString(), marginBeforeThisMessage:margin.toString()}, (candidate, signed) =>
         !!store.change(id, row => row.economicsAuditCandidate ? null : {...row, economicsAuditCandidate:candidate,economicsAuditSigned:signed}),
-      scan.economicsAuditSigned);
+      scan.economicsAuditSigned,()=>paused('fees',store));
       if (entry) store.change(id, row => ({...row, economicsAudit:entry}));
     }
     const economicsAudit = scan.economicsAudit;

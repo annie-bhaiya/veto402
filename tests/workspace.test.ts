@@ -260,3 +260,24 @@ test('administrative writes roll back on audit failure and never log credentials
   assert.ok(!JSON.stringify(events).includes(key.secret));
   assert.throws(()=>db.exec("DELETE FROM events"),/Append only/);
 });
+
+test('emergency stops are owner-only, audited, idempotent and cannot lift environment stops',async t=>{
+  const f=await fixture(); t.after(f.close);
+  const invite=await (await f.admin('team/invite',{role:'admin'})).json();
+  await f.request('second','/auth/link',{code:invite.code});
+  const change=(user:string,paused:boolean,reason='Incident rehearsal')=>f.request(user,
+    '/operator/team/pauses',{action:'broadcast',paused,reason},'PUT');
+  assert.equal((await change('second',true)).status,403);
+  assert.equal((await change('owner',true,'')).status,400);
+  assert.equal((await (await change('owner',true)).json()).effective,true);
+  await change('owner',true);
+  assert.equal((await (await f.admin('status')).json()).paused.broadcast,true);
+  const prior=process.env.VETO_PAUSE_BROADCAST;
+  try{
+    process.env.VETO_PAUSE_BROADCAST='true';
+    assert.deepEqual(await (await change('owner',false)).json(),{action:'broadcast',requested:false,effective:true});
+  }finally{
+    if(prior===undefined)delete process.env.VETO_PAUSE_BROADCAST;else process.env.VETO_PAUSE_BROADCAST=prior;
+  }
+  assert.equal(f.store.db.prepare("SELECT count(*) n FROM events WHERE action='emergency stop'").get()?.n,2);
+});

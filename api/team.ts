@@ -2,7 +2,7 @@ import type {Express,RequestHandler} from 'express';
 import {createHash,randomBytes} from 'node:crypto';
 import {z} from 'zod';
 import type {ScanStore} from './store.js';
-import {administrativeWrite,audit,workspace} from './operations.js';
+import {administrativeWrite,audit,workspace,pauseActions,paused} from './operations.js';
 
 export const inviteHash=(code:string)=>createHash('sha256').update(code).digest('hex');
 const role=z.enum(['admin','developer','operator','approver','auditor']);
@@ -14,6 +14,20 @@ export function team(app:Express,store:ScanStore,auth:RequestHandler){
       invites:role==='owner'?db.prepare('SELECT digest,role,expires FROM invitations WHERE expires>?').all(Date.now()):[],
       events:['owner','admin','auditor'].includes(role)?db.prepare('SELECT * FROM events ORDER BY seq DESC LIMIT 100').all():[]});
   });
+  // Team mutations already require the current owner and recent assurance.
+  app.put('/operator/team/pauses',auth,administrativeWrite(store,(req,res)=>{
+    const parsed=z.strictObject({action:z.enum(pauseActions),paused:z.boolean(),
+      reason:z.string().trim().min(3).max(150)}).safeParse(req.body);
+    if(!parsed.success)return {status:400,body:{error:'Specify a pause action, boolean state and reason.'}};
+    const {action,paused:stop,reason}=parsed.data;
+    const before=!!db.prepare('SELECT 1 FROM emergency_stops WHERE action=?').get(action);
+    if(before!==stop){
+      if(stop)db.prepare('INSERT INTO emergency_stops VALUES(?,?,?)').run(action,res.locals.user.id,new Date().toISOString());
+      else db.prepare('DELETE FROM emergency_stops WHERE action=?').run(action);
+      audit(store,res,'emergency stop',action,{before,after:stop,reason});
+    }
+    return {status:200,body:{action,requested:stop,effective:paused(action,store)}};
+  }));
   app.post('/operator/team/invite',auth,administrativeWrite(store,(req,res)=>{
     const parsed=role.safeParse(req.body?.role);
     if(!parsed.success){return {status:400,body:{error:'Select a role.'}};}

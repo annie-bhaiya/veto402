@@ -51,7 +51,7 @@ export async function reconcileTransfer(config: Settings, encoded: string, known
   const tx = await mirrorTransaction(config, candidate.tx);
   return tx && tx.name === 'CRYPTOTRANSFER' ? inspect(tx, candidate, candidate.payer, config.broker) : null;
 }
-export async function publishHcs(config: Settings, body: object, reserve: (candidate: string, signed?: string) => boolean, prepared?: string) {
+export async function publishHcs(config: Settings, body: object, reserve: (candidate: string, signed?: string) => boolean, prepared?: string, stopped=()=>false) {
   if (!config.broker || !config.brokerKey || !config.topic) throw new Error('HCS is not configured');
   const message = JSON.stringify(body);
   if (Buffer.byteLength(message) > 1024) throw new Error('HCS record exceeds one message');
@@ -72,6 +72,7 @@ export async function publishHcs(config: Settings, body: object, reserve: (candi
     }
     transaction.setMaxAttempts(1);
     const txId = transaction.transactionId!.toString();
+    if(stopped())throw Error('Audit submission paused');
     const response = await transaction.execute(client);
     const receipt = await response.getReceipt(client);
     return {id:txId, sequence:receipt.topicSequenceNumber?.toString()};
