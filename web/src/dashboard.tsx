@@ -1,3 +1,4 @@
+import {mountNote} from './note';
 import {Team,Authenticator} from './team';
 import {useEffect,useRef,useState,type FormEvent,type ReactNode} from 'react';
 import {createClient,type SupabaseClient,type Session} from '@supabase/supabase-js';
@@ -19,6 +20,7 @@ const help:Record<Page,string>={
 };
 type Access={token:string;logout:()=>void};
 export function Dashboard({page,wallet,children,workspace,supplier}:{workspace?:string;supplier?:string|null;page:Page;wallet:Wallet;children:(access:Access)=>ReactNode}){
+  const noteHost=useRef<HTMLDivElement>(null);
   const [client,setClient]=useState<SupabaseClient>();
   const [session,setSession]=useState<Session|null>();
   const [mfa,setMfa]=useState(false);
@@ -58,6 +60,7 @@ export function Dashboard({page,wallet,children,workspace,supplier}:{workspace?:
   const [retry,reload]=useState(0);
   const [message,setMessage]=useState('');
   const token=session?.access_token;
+  useEffect(()=>{if(client&&session&&noteHost.current&&!local)mountNote(noteHost.current,client,session.user.id)},[client,session?.user.id,linked,checked,local,page,mfa,reset,status]);
   useEffect(()=>{
     sessionStorage.removeItem('veto.operator');
     let active=true;
@@ -187,7 +190,7 @@ export function Dashboard({page,wallet,children,workspace,supplier}:{workspace?:
       <header><button ref={trigger} className="mobile-menu" aria-label="Open navigation" onClick={()=>toggle(true)}><Menu/></button>
         <span className="network">{wallet.network.name}{!wallet.network.testnet&&" · Mainnet"}</span>
         <button className="quiet" onClick={wallet.open}><WalletCards size={18}/>{wallet.label}</button>{wallet.modal}</header>
-      <main>{page==='team'?<Team token={token}/>:children({token,logout})}{page==='overview'&&<Overview token={token}/> }</main>
+      <main>{page==='overview'&&!local&&<div ref={noteHost}/>}{page==='team'?<Team token={token}/>:children({token,logout})}{page==='overview'&&<Overview token={token}/> }</main>
     </div>
   </div>;
 }
