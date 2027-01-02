@@ -157,7 +157,7 @@ Unchecked items are release criteria or verification requests. External controls
 
 - [ ] **27 · Owner gate** — Add assignment, reminders, escalation and notifications for pending reviews, released timelocks, expiring clearances, failed payments, low funds and policy changes. Document what happens to existing reviews after access is revoked.
 
-  Dashboard warnings, review assignment and overdue follow-ups implemented. The monitor detects policy changes, overdue reviews and configurable low balances. Configure scheduling, thresholds and delivery channels.
+  Dashboard warnings, review assignment and overdue follow-ups implemented. The monitor detects policy changes, overdue reviews, review availability, expiring clearances, payment failures and configurable low balances. Configure scheduling, thresholds and delivery channels.
 
 - [x] **28 · Local pass** — Support safe ETH/wei and HBAR/tinybar entry, exact confirmation amounts, human-readable units, fees, recipient, transaction status and explorer links. Keep a recoverable receipt history beyond a browser tab. Test wrong wallet, wrong network, cancellation and interrupted sessions.
 

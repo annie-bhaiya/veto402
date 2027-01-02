@@ -10,6 +10,12 @@ const report=await res.json();
 const problems=[];
 if(report.overdueReviews)problems.push('Owner follow-up overdue');
 if(report.recentPolicyChanges)problems.push('Review recent policy changes');
+const reviews=await fetch(new URL('/api/operator/reviews',origin),{
+  headers:{Authorization:'Bearer '+token},redirect:'error',signal:AbortSignal.timeout(8000)});
+assert.equal(reviews.status,200,'Review monitor unavailable');
+for(const alert of (await reviews.json()).alerts??[]){
+  if(typeof alert.reason==='string'&&!problems.includes(alert.reason))problems.push(alert.reason);
+}
 if(process.env.VETO_MIN_TREASURY_WEI||process.env.VETO_MIN_BROKER_TINYBARS){
   const config=await fetch(new URL('/api/config',origin),{redirect:'error',signal:AbortSignal.timeout(8000)}).then(r=>r.json());
   if(process.env.VETO_MIN_TREASURY_WEI){
