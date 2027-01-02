@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState,type ReactNode} from 'react';
-import {ArrowRight,ArrowUpRight,BookOpen,Check,CircleCheck,Clock,CircleSlash,ChevronRight,Code2,Copy,Menu,ShieldCheck,X} from 'lucide-react';
+import {ArrowRight,ArrowUpRight,Check,CircleCheck,Clock,CircleSlash,ChevronRight,Copy,Menu,X} from 'lucide-react';
 
 export function Brand(){
   return <a className="wordmark" href="/" aria-label="veto402 home"><svg viewBox="0 0 44 40" aria-hidden="true">
@@ -75,22 +75,16 @@ export function Landing(){
   const Verdict=[CircleCheck,Clock,CircleSlash][example];
   return <div className="public"><PublicHeader/>
     <main className="landing">
-      <section className="hero wrap">
-        <div><h1>Let agents pay.<br/>Stay in <span>control.<svg viewBox="0 0 310 23" preserveAspectRatio="none" aria-hidden="true"><path d="M2 20Q124 -8 308 10Q191 7 3 23Z" fill="#ff5c16"/></svg></span></h1>
-          <p>Set spending limits for AI agents, review risky payments, and block unauthorized transfers before they leave your treasury.</p>
-          <div className="cta"><a className="solid" href="/dashboard">Open dashboard <ArrowRight size={20}/></a><a className="outline" href="/docs"><BookOpen size={18}/> Read the docs</a></div>
+      <section className="wrap checkpoint" id="product">
+        <div><strong>Agent payment controls</strong>
+          <h1>Catch the wrong payment <em>before it leaves.</em></h1>
+          <p>Check each supplier payout against your treasury rules. Let small requests through and send larger ones to the owner.</p>
+          <div className="cta"><a className="solid" href="/dashboard">Open dashboard <ArrowRight size={20}/></a><a className="outline" href="/demo">Try the walkthrough</a></div>
         </div>
-        <Art/>
-      </section>
-      <div className="protocols"><div className="wrap"><span>Mainnets & testnets</span>
-        <b><i className="base-mark"/>Ethereum + L2s</b><b><i className="h-mark">ℏ</i>Hedera</b><b><Code2/>x402</b><b><ShieldCheck/>MCP</b></div></div>
-      <section id="product" className="split wrap"><div><h2>One policy.<br/>Three outcomes.</h2>
-        <p>Try a sample supplier payment. This example allows up to 0.005 ETH automatically and requires review up to 0.01 ETH.</p>
-        <a href="/demo">Open the walkthrough <ArrowRight size={18}/></a></div>
-        <div className="decision"><small>Example payment · Base Sepolia</small>
+        <div className="decision"><small>Supplier payout / Base Sepolia demo</small><div className="ticket"><b>{examples[example][1]}</b><span>Choose an amount below</span></div>
           <div className="choices" data-choice={example}>{examples.map((entry,i)=><button key={entry[0]} aria-pressed={example===i} onClick={()=>set(i)}>{entry[1]}</button>)}</div>
           <div aria-live="polite"><div className="outcome" key={example}><h3><Verdict aria-hidden="true"/>{examples[example][0]}</h3><p>{examples[example][2]}</p></div></div>
-        </div>
+          <footer>Automatic up to 0.005 ETH / Maximum 0.01 ETH</footer></div>
       </section>
       <section id="developers"><div className="split wrap"><div><h2>Connect your agent.</h2><p>Read the policy from your backend with our Node.js SDK, or connect an MCP client to check a payment without spending HBAR.</p>
         <a className="solid" href="/docs#quickstart">Start building <ArrowRight size={18}/></a></div><Code>{start}</Code></div></section>

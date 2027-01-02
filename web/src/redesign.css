@@ -292,3 +292,17 @@ input,textarea{border-color:#aaa5ad;caret-color:var(--ink)}
 .team select,.team form button{min-height:46px}
 .team select{padding-block:.5rem}
 .team .member code{display:block;margin-top:.35rem}
+
+.public:has(.checkpoint),.console{--orange:#ff675d;--accent:#ff675d;--lilac:#ffd8ce;--bg:#fff7f2}
+.checkpoint{display:grid;grid-template-columns:1.1fr 1fr;align-items:center;gap:7%;padding-block:clamp(60px,8vw,140px)}
+.checkpoint strong,.ticket span,.checkpoint small,.checkpoint footer{font:600 12px/1.6 monospace;letter-spacing:.06em;text-transform:uppercase}
+.checkpoint h1{font-size:clamp(44px,5.6vw,86px);line-height:1.01;letter-spacing:-.055em;margin:22px 0}
+.checkpoint em{color:#bd352e;font-style:normal}
+.checkpoint p{font-size:19px;line-height:1.55;margin-bottom:30px;max-width:43ch}
+.checkpoint .decision{min-width:0;background:#fff;border:1.5px solid #30242a;border-radius:4px;box-shadow:10px 10px #ff7066,11px 11px #30242a}
+.checkpoint .choices{background:#fff0eb}
+.checkpoint .decision p{font-size:16px;min-height:5em}
+.ticket{border-block:1px dashed #bd938b;margin:20px 0;padding:24px 0;display:grid;gap:10px}
+.ticket b{font:700 clamp(34px,4vw,60px)/1 var(--display);letter-spacing:-.055em}
+.checkpoint footer{border-top:1px dashed #bd938b;padding-top:16px}
+@media(max-width:880px){.checkpoint{grid-template-columns:100%;gap:48px}.checkpoint .cta{flex-wrap:wrap}.checkpoint .decision{margin-right:10px}}
