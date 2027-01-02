@@ -198,33 +198,50 @@ export function Dashboard({page,wallet,children,workspace,supplier}:{workspace?:
 type Row={id:string;agentId?:string;createdAt:string;verdict:string|null;execution:string;payload:{value:string}};
 type Registry={agents:{id:string;name:string;active:boolean;policy:{revision:number;treasuryCap:string|null}}[];keys:{agentId:string;lastUsedAt:string|null;revokedAt:string|null}[]};
 function Overview({token}:{token:string}){
-  const [state,setState]=useState<{registry:Registry;rows:Row[];count:number;alerts:{id:string;reason:string}[]}>();
+  const [state,setState]=useState<{registry:Registry;rows:Row[];count:number;updated:number;totals:{reason:string;count:number}[];alerts:{id:string;reason:string;deadline?:number}[]}>();
   const [error,setError]=useState('');
   const [tick,refresh]=useState(0);
   const [busy,setBusy]=useState(true);
   useEffect(()=>{
     const controller=new AbortController();
-    setBusy(true);setError('');
+    setBusy(true);
     Promise.all(['agents','activity','reviews'].map(async name=>{
       const r=await fetch('/api/operator/'+name,{headers:{authorization:'Bearer '+token},signal:AbortSignal.any([controller.signal,AbortSignal.timeout(12000)])});
       if(!r.ok)throw Error('Could not load this workspace. Refresh or sign in again.');
       return r.json();
-    })).then(([registry,rows,reviews])=>setState({registry,rows,count:reviews.count,alerts:reviews.alerts})).catch(e=>{if(!controller.signal.aborted)setError(e.message);})
+    })).then(([registry,rows,reviews])=>{
+      if(controller.signal.aborted)return;
+      setError('');
+      setState({registry,rows,count:reviews.count,alerts:reviews.alerts??[],totals:reviews.totals??[],updated:Date.now()});
+    }).catch(e=>{if(!controller.signal.aborted)setError(e.message);})
     .finally(()=>{if(!controller.signal.aborted)setBusy(false);});
     return ()=>controller.abort();
   },[token,tick]);
   useEffect(()=>{
-    const timer=window.setInterval(()=>{if(!document.hidden)refresh(n=>n+1);},60000);
-    return ()=>window.clearInterval(timer);
+    const visible=()=>{if(!document.hidden)refresh(n=>n+1);};
+    const timer=window.setInterval(visible,30000);
+    document.addEventListener('visibilitychange',visible);
+    return ()=>{window.clearInterval(timer);document.removeEventListener('visibilitychange',visible);};
   },[]);
   const rows=state?.rows??[], agents=state?.registry.agents??[];
   const active=agents.filter(a=>a.active).length;
   const reviews=state?.count??0;
   return <><header className="page-title"><div><h1>Overview</h1><p>Manage agent access and track {rows.length===100?'the latest 100':'recent'} paid checks. You only need a wallet to move funds or review a request.</p></div>
     <button className="quiet" disabled={busy} onClick={()=>refresh(t=>t+1)}><RefreshCw size={16}/>{busy?'Loading…':'Refresh'}</button></header>
-    {error&&<p className="notice error">{error}</p>}
+    {error&&<p className="notice error" role="alert">{error} {state&&'Showing the last successful update.'}</p>}
     {state&&<>
-      {!!state.alerts?.length&&<section className="notice"><strong>Payment alerts</strong>{state.alerts.map(a=><p key={a.id}><a href={'/dashboard/scan/'+a.id}>{a.reason} · {a.id.slice(0,8)}</a></p>)}</section>}
+      <div className="review-sync"><span>{error?'Last available':'Updated'} {new Date(state.updated).toLocaleTimeString()}</span>
+        <a href="/dashboard/activity">All activity <ArrowUpRight size={15}/></a></div>
+      {state.alerts.length>0&&<section className="priority-board" aria-label="Payment alerts">
+        <h2>Needs attention</h2>
+        <ul>{state.totals.map(t=><li key={t.reason}><b>{t.count}</b> {t.reason}</li>)}</ul>
+        {state.alerts.map(a=><a key={a.id} href={'/dashboard/scan/'+a.id}>
+          <span>{a.reason}</span>
+          <small>{a.deadline?new Date(a.deadline).toLocaleString():''}</small>
+          <code>{a.id.slice(0,8)}</code><ArrowUpRight size={16}/>
+        </a>)}
+        {state.totals.reduce((sum,t)=>sum+t.count,0)>state.alerts.length&&<p>Showing the first {state.alerts.length} by priority. Counts include the entire queue.</p>}
+      </section>}
       {reviews>0&&<p className="notice review-prompt"><strong>{reviews} {reviews===1?'payment needs':'payments need'} owner review.</strong> <a href="/dashboard/treasury">Open the review queue</a></p>}
       <section className="stats">{[['Active agents',active,'agents'],['Checks cleared',rows.filter(r=>r.verdict==='cleared').length,'activity'],['Awaiting review',reviews,'treasury'],['Blocked',rows.filter(r=>r.verdict==='blocked').length,'activity']].map(([label,value,path])=>
         <a key={label} href={'/dashboard/'+path}>{label}<strong>{value}<ArrowUpRight size={20}/></strong></a>)}</section>
