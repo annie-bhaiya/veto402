@@ -96,8 +96,11 @@ export function buildApp(config: Settings, store: ScanStore,verify=verifySession
     };
     res.json({status:'ready',buildId:process.env.VETO_BUILD_ID??'development',apiVersion:1,
       capabilities:{
+        database:'ready',
         auth:!!config.operator?'configured':'missing',
         rpc:!!config.rpc?'configured':'missing',
+        facilitator:!!config.facilitator?'configured':'missing',
+        provider:config.providerUrl&&config.providerPayTo?'configured':'missing',
         payments:paymentConfigured(config,store)?'configured':'disabled',
         mirror:config.mirror?'configured':'missing',
         auditTopic:config.topic?'configured':'missing',

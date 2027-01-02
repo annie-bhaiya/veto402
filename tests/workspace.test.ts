@@ -156,8 +156,11 @@ test('source budgets return retry metadata and keep readiness available',async t
   assert.equal(ready.status,200);
   const body=await ready.json();
   assert.equal(body.status,'ready');
+  assert.equal(body.capabilities.database,'ready');
   assert.equal(body.capabilities.auth,'configured');
   assert.equal(body.capabilities.rpc,'missing');
+  assert.equal(body.capabilities.facilitator,'configured');
+  assert.equal(body.capabilities.provider,'missing');
   assert.equal(body.capabilities.worker.status,'healthy');
   assert.equal(body.capabilities.auditTopic,'missing');
 });
