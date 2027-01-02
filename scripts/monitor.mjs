@@ -8,12 +8,13 @@ const res=await fetch(new URL('/api/operator/status',origin),{
 assert.equal(res.status,200,'Operator monitor unavailable');
 const report=await res.json();
 const problems=[];
-if(report.overdueReviews)problems.push('Owner follow-up overdue');
+if(report.overdueReviews)problems.push('Overdue owner follow-up');
 if(report.recentPolicyChanges)problems.push('Review recent policy changes');
 const reviews=await fetch(new URL('/api/operator/reviews',origin),{
   headers:{Authorization:'Bearer '+token},redirect:'error',signal:AbortSignal.timeout(8000)});
 assert.equal(reviews.status,200,'Review monitor unavailable');
-for(const alert of (await reviews.json()).alerts??[]){
+const reviewReport=await reviews.json();
+for(const alert of reviewReport.totals??reviewReport.alerts??[]){
   if(typeof alert.reason==='string'&&!problems.includes(alert.reason))problems.push(alert.reason);
 }
 if(process.env.VETO_MIN_TREASURY_WEI||process.env.VETO_MIN_BROKER_TINYBARS){

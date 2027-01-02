@@ -34,14 +34,35 @@ export function activity(app:Express,store:ScanStore,config:Settings,auth:Reques
   app.get('/operator/reviews',auth,(_req,res)=>{
     const count=db.prepare("SELECT count(*) AS count FROM scans WHERE json_extract(body,'$.execution')='awaiting review'").get()!.count;
     const now=Date.now();
-    const alerts=db.prepare(`SELECT s.id,CASE
-      WHEN json_extract(body,'$.execution')='awaiting review' AND a.due<? THEN 'Overdue owner follow-up'
-      WHEN json_extract(body,'$.execution')='awaiting review' AND CAST(json_extract(body,'$.reviewReleaseAt') AS INTEGER)<=? THEN 'Owner review available'
-      WHEN json_extract(body,'$.queueError') IS NOT NULL OR json_extract(body,'$.execution')='reverted' THEN 'Payment needs attention'
-      WHEN json_extract(body,'$.execution')='unsubmitted' AND json_extract(body,'$.result.expiresAt') BETWEEN ? AND ? THEN 'Clearance expires soon'
-      END AS reason FROM scans s LEFT JOIN assignments a ON s.id=a.scan
-      WHERE reason IS NOT NULL ORDER BY s.rowid DESC LIMIT 8`).all(now,Math.floor(now/1000),new Date(now).toISOString(),new Date(now+60000).toISOString());
-    res.json({count,alerts});
+    // Bound the payload while counting every matching scan, including categories
+    // that are entirely outside the first eight rows.
+    const rows=db.prepare(`WITH candidates AS (
+      SELECT s.id,s.rowid AS seq,a.due,json_extract(body,'$.execution') AS state,
+        json_extract(body,'$.queueError') AS error,
+        json_extract(body,'$.queuedAt') AS queued,
+        json_extract(body,'$.result.clearance') AS clearance,
+        CAST(json_extract(body,'$.reviewReleaseAt') AS INTEGER)*1000 AS released,
+        CAST(ROUND((julianday(json_extract(body,'$.result.expiresAt'))-2440587.5)*86400000) AS INTEGER) AS expires
+      FROM scans s LEFT JOIN assignments a ON s.id=a.scan
+      WHERE json_extract(body,'$.execution') IN ('awaiting review','unsubmitted','reverted')
+    ), flags AS (
+      SELECT *,CASE
+        WHEN state='unsubmitted' AND error IS NULL AND clearance IS NOT NULL AND expires BETWEEN ? AND ? THEN 1
+        WHEN state='awaiting review' AND due<=? THEN 2
+        WHEN state='unsubmitted' AND queued IS NOT NULL AND error IS NULL AND expires<? THEN 3
+        WHEN state='awaiting review' AND released>0 AND released<=? THEN 4
+        WHEN error IS NOT NULL OR state='reverted' THEN 5
+      END AS priority FROM candidates
+    ), ranked AS (
+      SELECT id,seq,priority,CASE priority WHEN 1 THEN expires WHEN 2 THEN due WHEN 3 THEN expires WHEN 4 THEN released END AS deadline,
+        count(*) OVER(PARTITION BY priority) AS total FROM flags WHERE priority IS NOT NULL
+    )
+    SELECT * FROM (SELECT *,row_number() OVER(PARTITION BY priority ORDER BY deadline,seq DESC) AS position FROM ranked)
+    WHERE position<=8 ORDER BY priority,position`).all(now,now+60000,now,now,now);
+    const labels=['','Clearance expires soon','Overdue owner follow-up','Queued clearance expired','Owner review available','Payment needs attention'];
+    const totals=rows.filter(row=>row.position===1).map(row=>({reason:labels[Number(row.priority)],count:row.total}));
+    const alerts=rows.slice(0,8).map(row=>({id:row.id,reason:labels[Number(row.priority)],deadline:row.deadline}));
+    res.json({count,alerts,totals});
   });
   app.post('/operator/reviews/:id/assign',auth,administrativeWrite(store,(req,res)=>{
     const id=String(req.params.id),user=req.body?.assignee;
