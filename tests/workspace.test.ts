@@ -146,12 +146,20 @@ test('a recent second factor is required for privileged changes',async t=>{
 });
 test('source budgets return retry metadata and keep readiness available',async t=>{
   const f=await fixture();t.after(f.close);
+  f.store.db.prepare('INSERT OR REPLACE INTO worker_state VALUES(1,?)').run(Date.now());
   let result;
   for(let n=0;n<30;n++)result=await f.request('owner','/auth/link',{});
   assert.equal(result?.status,429);
   assert.ok(result?.headers.get('retry-after'));
   assert.ok(result?.headers.get('x-request-id'));
-  assert.equal((await f.request('owner','/ready')).status,200);
+  const ready=await f.request('owner','/ready');
+  assert.equal(ready.status,200);
+  const body=await ready.json();
+  assert.equal(body.status,'ready');
+  assert.equal(body.capabilities.auth,'configured');
+  assert.equal(body.capabilities.rpc,'missing');
+  assert.equal(body.capabilities.worker.status,'healthy');
+  assert.equal(body.capabilities.auditTopic,'missing');
 });
 
 test('a receipt cannot finalize until its canonical block is finalized',async()=>{

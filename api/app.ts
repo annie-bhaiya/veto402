@@ -88,8 +88,22 @@ export function buildApp(config: Settings, store: ScanStore,verify=verifySession
   app.get('/health', (_req,res) => res.json({status:'alive'}));
   app.get('/ready', (_req,res) => {
     store.ready();
+    const heartbeat=store.db.prepare('SELECT heartbeat FROM worker_state WHERE id=1').get()?.heartbeat as number|undefined;
+    const worker={
+      status:heartbeat===undefined?'not-seen':Date.now()-heartbeat<=15000?'healthy':'stale',
+      lastHeartbeat:heartbeat??null,
+      staleAfterMs:15000,
+    };
     res.json({status:'ready',buildId:process.env.VETO_BUILD_ID??'development',apiVersion:1,
-      capabilities:{authConfigured:!!config.operator,rpcConfigured:!!config.rpc,paidConfigured:paymentConfigured(config,store),sandbox}});
+      capabilities:{
+        auth:!!config.operator?'configured':'missing',
+        rpc:!!config.rpc?'configured':'missing',
+        payments:paymentConfigured(config,store)?'configured':'disabled',
+        mirror:config.mirror?'configured':'missing',
+        auditTopic:config.topic?'configured':'missing',
+        worker,
+        sandbox,
+      }});
   });
   app.get('/config', (_req,res) => res.json({
     sandbox,workspace,chainId:selected.info.id,chainName:selected.info.name,network, asset, fee:config.fee, broker:config.broker ?? null, acceptsPayments:paymentConfigured(config,store),

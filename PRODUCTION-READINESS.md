@@ -45,7 +45,7 @@ Unchecked items are release criteria or verification requests. External controls
 
 - [ ] **03 · Owner gate** — Add a build ID and supported API version. Run synthetic sign-in and free preflight against staging and monitor the public routes independently. Keep liveness lightweight. Report database, auth, RPC, payment provider, mirror, topic and worker capability separately. Today readiness only performs a SQLite read (`api/app.ts`, `api/store.ts`).
 
-  Build ID, API v1 headers, readiness capabilities, operator metrics and scripts/bootstrap-check.mjs added. Configure synthetic staging identity and external monitoring.
+  Build ID, API v1 headers, operator metrics and scripts/bootstrap-check.mjs are present. `/ready` now reports auth, RPC, payment, mirror, audit-topic configuration and worker heartbeat freshness separately; database availability remains the readiness gate and `/health` remains lightweight. Configure synthetic staging identity and external monitoring, and verify provider and mirror reachability from the deployed environment.
 
 - [x] **04 · Local pass** — Handle missing and slow services with bounded timeouts, actionable retries, support IDs and a visible degraded state. Keep protected actions closed when settings are unknown. Document local frontend plus API startup, ports, callback origin and the difference between local preview and a funded broker.
 
