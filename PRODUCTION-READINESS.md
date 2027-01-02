@@ -51,9 +51,9 @@ Unchecked items are release criteria or verification requests. External controls
 
   Session outages now remain retryable. API requests have support IDs, auth has timeouts and payment actions stay closed when settings are missing. Demo and auth recovery tests pass.
 
-- [ ] **05 · Owner gate** — Add CI for clean installation, type checks, tests, SDK packaging, both container builds, Compose health, browser workflows and upgrade/rollback smoke tests. The tracked tree has no CI workflow. Protect release branches, review dependency changes, inventory licenses, scan build artifacts for secrets, record provenance and retain the last known good release.
+- [ ] **05 · Owner gate** — Require CI for clean installation, type checks, tests, SDK packaging, both container builds, Compose health, browser workflows and upgrade/rollback smoke tests. `.github/workflows/check.yml` covers these local checks. Protect release branches, review dependency changes, inventory licenses, scan build artifacts for secrets, record provenance and retain the last known good release.
 
-  Added GitHub Actions checks, browser and SDK verification, container restart, SBOM and secret pattern checks. Approve repository controls, signing and retention. Hosted workflow has not run here.
+  GitHub Actions checks include browser and SDK verification, container restart, SBOM generation and secret pattern checks. Configure repository controls, signing and retention, and record a successful hosted run before release.
 
 
 ### A2 · Identity and customer boundaries — identity and backend
